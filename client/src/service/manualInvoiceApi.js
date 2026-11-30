@@ -27,6 +27,9 @@ export const updateManualInvoice = (id, payload) => axiosClient.put(`${BASE}/${i
 
 export const deleteManualInvoice = (id) => axiosClient.delete(`${BASE}/${id}`);
 
+// Mechanics (employees with position "mechanic") that can be picked on an invoice: { _id, name, phone }
+export const listMechanics = () => axiosClient.get(`${BASE}/mechanics`);
+
 export const getAdminSettings = () => axiosClient.get('/api/admin-settings');
 
 // ── Shared money helpers ─────────────────────────────────────────────────────

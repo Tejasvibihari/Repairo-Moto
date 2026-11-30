@@ -2,7 +2,9 @@ import axiosClient from './axiosClient';
 
 // Admin CRUD for the services offered (admin / manager / operational manager).
 export const serviceApi = {
-    list: () => axiosClient.get('/api/admin/services'),
+    // No params -> every service. With params (brandId, modelId, search, searchIn, page, limit)
+    // the server filters / pages them.
+    list: (params) => axiosClient.get('/api/admin/services', params ? { params } : undefined),
     get: (id) => axiosClient.get(`/api/admin/services/${id}`),
     create: (payload) => axiosClient.post('/api/admin/services', payload),
     update: (id, payload) => axiosClient.put(`/api/admin/services/${id}`, payload),
@@ -12,6 +14,25 @@ export const serviceApi = {
 // Brands and their models, for the brand / model pickers.
 export const brandApi = {
     list: () => axiosClient.get('/api/admin/brands/getbrands'),
+};
+
+/** Brands with their models as a plain array: [{ _id, brandName, models: [{ _id, name }] }] */
+export const fetchBrands = async () => {
+    const res = await brandApi.list();
+    const data = res.data;
+    return Array.isArray(data) ? data : data?.brands ?? [];
+};
+
+/**
+ * One page of the services of the selected bike, for the invoice's "pick a saved service" list.
+ * Resolves to { services, hasMore }. Empty params are dropped.
+ */
+export const fetchServicesPage = async ({ page = 1, limit = 10, brandId, modelId, search } = {}) => {
+    const params = { page, limit, brandId, modelId, search, searchIn: 'name' };
+    Object.keys(params).forEach((k) => (params[k] === undefined || params[k] === null || params[k] === '') && delete params[k]);
+    const res = await serviceApi.list(params);
+    const services = res.data?.services || [];
+    return { services, hasMore: Boolean(res.data?.pagination?.hasMore) && services.length > 0 };
 };
 
 const norm = (v) => String(v ?? '').trim().toLowerCase();

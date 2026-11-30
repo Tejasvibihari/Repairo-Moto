@@ -2,15 +2,16 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
     User, Bike, Package, Wrench, Plus, Pencil, Trash2,
-    Receipt, CreditCard, Building2, ArrowLeft, Save, Search, Link2, X,
+    Receipt, CreditCard, Building2, ArrowLeft, Save, Search, Link2, X, UserCog,
 } from 'lucide-react';
 import AlertSnackBar from '../../components/ui/AlertSnackBar';
 import CircularLoading from '../../components/ui/CircularLoading';
 import LineItemDialog from '../../components/invoice/LineItemDialog';
 import {
-    calcTotals, createManualInvoice, formatMoney, getManualInvoice,
+    calcTotals, createManualInvoice, formatMoney, getManualInvoice, listMechanics,
     lineTotal, PAYMENT_METHODS, toNumber, updateManualInvoice,
 } from '../../service/manualInvoiceApi';
+import { fetchBrands } from '../../service/serviceApi';
 import { leadApi, leadError } from '../../service/leadApi';
 
 const SectionCard = ({ title, icon, children, action }) => (
@@ -37,6 +38,23 @@ const Field = ({ label, value, onChange, placeholder, type = 'text' }) => (
         />
     </div>
 );
+
+const SelectField = ({ label, value, onChange, options, placeholder, disabled = false, loading = false }) => (
+    <div>
+        <label className="block text-sm text-gray-600 mb-1">{label}</label>
+        <select
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            disabled={disabled || loading}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white focus:ring-amber-500 focus:border-amber-500 disabled:bg-gray-100 disabled:text-gray-400"
+        >
+            <option value="">{loading ? 'Loading…' : placeholder}</option>
+            {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+    </div>
+);
+
+const sameText = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 
 const ItemRow = ({ item, nameKey, onEdit, onRemove }) => (
     <div className="flex items-center justify-between gap-3 p-3 bg-gray-50 rounded-lg border border-gray-100">
@@ -82,6 +100,11 @@ export default function CreateManualInvoice() {
 
     const [customer, setCustomer] = useState({ name: '', email: '', contactNo: '', address: '', city: '' });
     const [vehicle, setVehicle] = useState({ brand: '', model: '', modelName: '', cc: '', bs: '' });
+    const [mechanic, setMechanic] = useState({ id: null, name: '', phone: '' });
+    const [mechanics, setMechanics] = useState([]);   // from the database
+    const [mechanicsLoading, setMechanicsLoading] = useState(true);
+    const [brands, setBrands] = useState([]);          // brands + their models, from the database
+    const [brandsLoading, setBrandsLoading] = useState(true);
     const [gstEnabled, setGstEnabled] = useState(false);
     const [business, setBusiness] = useState({
         gstin: '', businessName: '', businessAddress: '',
@@ -110,6 +133,25 @@ export default function CreateManualInvoice() {
         }, 250);
         return () => { active = false; clearTimeout(timer); };
     }, [leadSearch]);
+
+    useEffect(() => {
+        listMechanics()
+            .then((res) => setMechanics(res.data?.mechanics || []))
+            .catch(() => setMechanics([]))
+            .finally(() => setMechanicsLoading(false));
+        fetchBrands()
+            .then(setBrands)
+            .catch(() => setBrands([]))
+            .finally(() => setBrandsLoading(false));
+    }, []);
+
+    // The invoice stores brand / model as text (also when filled from a lead or an old invoice),
+    // so the database ids used to fetch that bike's services are looked up by name.
+    const brandObj = vehicle.brand ? brands.find((b) => sameText(b.brandName, vehicle.brand)) : null;
+    const modelObj = brandObj
+        ? (brandObj.models || []).find((m) => vehicle.model && sameText(m.name, vehicle.model))
+            || (brandObj.models || []).find((m) => vehicle.modelName && sameText(m.name, vehicle.modelName))
+        : null;
 
     const [discount, setDiscount] = useState('');
     const [discountType, setDiscountType] = useState('flat');
@@ -142,6 +184,12 @@ export default function CreateManualInvoice() {
                 setVehicle({
                     brand: veh.brand || '', model: veh.model || '', modelName: veh.modelName || '',
                     cc: veh.cc || '', bs: veh.bs || '',
+                });
+
+                setMechanic({
+                    id: invoice.mechanic?.id || null,
+                    name: invoice.mechanic?.name || '',
+                    phone: invoice.mechanic?.phone || '',
                 });
 
                 const bus = invoice.businessDetails || {};
@@ -253,6 +301,7 @@ export default function CreateManualInvoice() {
                 cc: vehicle.cc.trim() || undefined,
                 bs: vehicle.bs.trim() || undefined,
             },
+            mechanic: { id: mechanic.id || null, name: mechanic.name.trim(), phone: mechanic.phone.trim() },
             partsUsed: parts,
             serviceProvided: services,
             total: { ...totals, totalAmountPaid: totalPaid },
@@ -326,6 +375,8 @@ export default function CreateManualInvoice() {
                 type={dialog.type}
                 editItem={editingItem}
                 vehicle={vehicle}
+                brandId={brandObj?._id || ''}
+                modelId={modelObj?._id || ''}
             />
 
             <div className="max-w-6xl mx-auto px-4 py-6">
@@ -393,11 +444,64 @@ export default function CreateManualInvoice() {
 
                         <SectionCard title="Vehicle Details" icon={Bike}>
                             <div className="grid md:grid-cols-3 gap-4">
-                                <Field label="Brand" value={vehicle.brand} onChange={(v) => setVehicle({ ...vehicle, brand: v })} placeholder="e.g. Hero" />
-                                <Field label="Model" value={vehicle.model} onChange={(v) => setVehicle({ ...vehicle, model: v })} placeholder="e.g. Splendor" />
+                                {brandsLoading || brands.length > 0 ? (
+                                    <>
+                                        <SelectField
+                                            label="Brand" value={vehicle.brand} placeholder="Select brand" loading={brandsLoading}
+                                            options={[
+                                                ...brands.map((b) => ({ value: b.brandName, label: b.brandName })),
+                                                // an old / lead-filled brand that is not in the list stays selectable
+                                                ...(vehicle.brand && !brandObj ? [{ value: vehicle.brand, label: vehicle.brand }] : []),
+                                            ]}
+                                            onChange={(v) => setVehicle({ ...vehicle, brand: v, model: '', modelName: '' })}
+                                        />
+                                        <SelectField
+                                            label="Model" value={vehicle.model}
+                                            placeholder={vehicle.brand ? 'Select model' : 'Select brand first'}
+                                            disabled={!brandObj}
+                                            options={[
+                                                ...(brandObj?.models || []).map((m) => ({ value: m.name, label: m.name })),
+                                                ...(brandObj && vehicle.model && !(brandObj.models || []).some((m) => sameText(m.name, vehicle.model))
+                                                    ? [{ value: vehicle.model, label: vehicle.model }] : []),
+                                            ]}
+                                            onChange={(v) => setVehicle({ ...vehicle, model: v })}
+                                        />
+                                    </>
+                                ) : (
+                                    // brands could not be loaded -> plain text entry, as before
+                                    <>
+                                        <Field label="Brand" value={vehicle.brand} onChange={(v) => setVehicle({ ...vehicle, brand: v })} placeholder="e.g. Hero" />
+                                        <Field label="Model" value={vehicle.model} onChange={(v) => setVehicle({ ...vehicle, model: v })} placeholder="e.g. Splendor" />
+                                    </>
+                                )}
                                 <Field label="Model Name" value={vehicle.modelName} onChange={(v) => setVehicle({ ...vehicle, modelName: v })} placeholder="Optional" />
                                 <Field label="CC" value={vehicle.cc} onChange={(v) => setVehicle({ ...vehicle, cc: v })} placeholder="e.g. 100" />
                                 <Field label="BS Standard" value={vehicle.bs} onChange={(v) => setVehicle({ ...vehicle, bs: v })} placeholder="e.g. BS6" />
+                            </div>
+                        </SectionCard>
+
+                        <SectionCard title="Mechanic" icon={UserCog}>
+                            <div className="grid md:grid-cols-2 gap-4">
+                                <SelectField
+                                    label="Mechanic" value={mechanic.id || ''} placeholder="Select mechanic" loading={mechanicsLoading}
+                                    options={[
+                                        ...mechanics.map((m) => ({ value: m._id, label: m.name })),
+                                        // a mechanic saved on this invoice who is no longer in the list stays selectable
+                                        ...(mechanic.id && !mechanics.some((m) => m._id === mechanic.id)
+                                            ? [{ value: mechanic.id, label: mechanic.name || 'Selected mechanic' }] : []),
+                                    ]}
+                                    onChange={(value) => {
+                                        const picked = mechanics.find((m) => m._id === value);
+                                        setMechanic(picked
+                                            ? { id: picked._id, name: picked.name, phone: picked.phone || '' }
+                                            : value && value === mechanic.id ? mechanic : { id: null, name: '', phone: '' });
+                                    }}
+                                />
+                                {mechanic.name && (
+                                    <p className="self-end pb-2 text-sm text-gray-500">
+                                        {mechanic.phone ? `Contact: ${mechanic.phone}` : 'No phone number on file for this mechanic.'}
+                                    </p>
+                                )}
                             </div>
                         </SectionCard>
 

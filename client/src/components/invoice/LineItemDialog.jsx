@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Dialog from '@mui/material/Dialog';
-import { LoaderCircle, X } from 'lucide-react';
+import { LoaderCircle, Search, X } from 'lucide-react';
 import { effectiveUnitPrice, formatMoney, toNumber } from '../../service/manualInvoiceApi';
-import { serviceApi, formatDuration, servicesForVehicle } from '../../service/serviceApi';
+import { fetchServicesPage, formatDuration } from '../../service/serviceApi';
 import { htmlToLine } from '../../utils/richText';
 
 /**
@@ -15,11 +15,17 @@ import { htmlToLine } from '../../utils/richText';
  * becomes its own line, quantity 1, at its saved price). "Other" lets the
  * user type any service name instead.
  *
- * Services are defined per brand + model, so the list is narrowed to the invoice's
- * `vehicle` ({ brand, model, modelName }). If the vehicle is empty or nothing matches
- * it, every saved service is shown (labelled with its brand and model) instead.
+ * Services are defined per brand + model, so the server returns only the services of the
+ * invoice's selected bike (`brandId` / `modelId`, picked in the Vehicle section), 10 at a
+ * time; the next 10 load as the list is scrolled and the search box queries the server.
+ * With no brand selected every saved service is listed (labelled with its brand and model).
+ * Services ticked stay ticked while searching.
  */
-export default function LineItemDialog({ open, onClose, onSave, type = 'part', editItem = null, vehicle = null }) {
+const CATALOG_PAGE = 10;
+
+export default function LineItemDialog({
+    open, onClose, onSave, type = 'part', editItem = null, vehicle = null, brandId = '', modelId = '',
+}) {
     const nameKey = type === 'part' ? 'partName' : 'serviceName';
     const label = type === 'part' ? 'Part' : 'Service';
 
@@ -32,43 +38,78 @@ export default function LineItemDialog({ open, onClose, onSave, type = 'part', e
 
     // Service catalogue (only used when adding a new service line)
     const usesCatalog = type === 'service' && !editItem;
-    const [catalog, setCatalog] = useState([]);
+    const [catalog, setCatalog] = useState([]);              // services loaded so far
     const [catalogLoading, setCatalogLoading] = useState(false);
+    const [catalogMore, setCatalogMore] = useState(false);   // loading the next page
     const [catalogError, setCatalogError] = useState('');
-    const [selectedIds, setSelectedIds] = useState([]); // ticked saved services
-    const [manual, setManual] = useState(false);          // "Other (enter manually)"
+    const [selected, setSelected] = useState({});            // ticked services: id -> service
+    const [search, setSearch] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
+    const [manual, setManual] = useState(false);             // "Other (enter manually)"
+    const pageRef = useRef({ page: 0, hasMore: false, loadingMore: false, seq: 0 });
 
-    // Fetch the saved services every time the "Add Service" dialog opens.
     useEffect(() => {
-        if (!open || !usesCatalog) return undefined;
-        let cancelled = false;
-        setCatalogLoading(true);
-        setCatalogError('');
-        serviceApi.list()
-            .then((res) => {
-                if (cancelled) return;
-                const list = res.data?.services || [];
-                setCatalog(list);
-                // nothing saved yet -> go straight to manual entry
-                setSelectedIds([]);
-                setManual(!list.length);
-            })
-            .catch(() => {
-                if (cancelled) return;
+        const timer = setTimeout(() => setDebouncedSearch(search.trim()), 250);
+        return () => clearTimeout(timer);
+    }, [search]);
+
+    // One page of saved services for the selected brand / model / search text.
+    // more=false starts over from page 1; more=true appends the next page.
+    const fetchCatalog = useCallback(async (more = false) => {
+        const r = pageRef.current;
+        if (more) {
+            if (r.loadingMore || !r.hasMore) return;
+            r.loadingMore = true;
+            setCatalogMore(true);
+        } else {
+            r.seq += 1; r.page = 0; r.hasMore = false; r.loadingMore = false;
+            setCatalogMore(false);
+            setCatalogLoading(true);
+        }
+        const seq = r.seq;
+        try {
+            const page = more ? r.page + 1 : 1;
+            const res = await fetchServicesPage({
+                page, limit: CATALOG_PAGE, brandId, modelId, search: debouncedSearch,
+            });
+            if (seq !== r.seq) return; // a newer search / vehicle change superseded this request
+            setCatalog((prev) => (more
+                ? [...prev, ...res.services.filter((x) => !prev.some((p) => p._id === x._id))]
+                : res.services));
+            r.page = page;
+            r.hasMore = res.hasMore;
+            setCatalogError('');
+            // nothing saved at all -> go straight to manual entry
+            if (!more && !debouncedSearch && !brandId && res.services.length === 0) setManual(true);
+        } catch {
+            if (seq !== r.seq) return;
+            if (more) {
+                setCatalogError('Could not load more services. Scroll up and down to retry.');
+            } else {
                 setCatalog([]);
                 setCatalogError('Could not load saved services. You can still enter one manually.');
-                setSelectedIds([]);
+                setSelected({});
                 setManual(true);
-            })
-            .finally(() => { if (!cancelled) setCatalogLoading(false); });
-        return () => { cancelled = true; };
-    }, [open, usesCatalog]);
+            }
+        } finally {
+            if (more) { r.loadingMore = false; setCatalogMore(false); }
+            else if (seq === r.seq) setCatalogLoading(false);
+        }
+    }, [brandId, modelId, debouncedSearch]);
 
-    // Services for this bike; fall back to everything when none match.
-    const forBike = servicesForVehicle(catalog, vehicle || {});
-    const bikeMatched = forBike.length > 0;
-    const shownCatalog = bikeMatched ? forBike : catalog;
-    const selectedServices = catalog.filter((svc) => selectedIds.includes(svc._id));
+    // First page when the dialog opens, and again whenever the brand / model / search changes.
+    useEffect(() => {
+        if (!open || !usesCatalog) return;
+        fetchCatalog(false);
+    }, [open, usesCatalog, fetchCatalog]);
+
+    const onCatalogScroll = (event) => {
+        const el = event.currentTarget;
+        if (el.scrollTop + el.clientHeight >= el.scrollHeight - 60) fetchCatalog(true);
+    };
+
+    const bikeLabel = [vehicle?.brand, vehicle?.model || vehicle?.modelName].filter(Boolean).join(' ');
+    const selectedServices = Object.values(selected);
     const multi = usesCatalog && selectedServices.length > 1;
     const showNameInput = !usesCatalog || manual;
     // quantity / price / discount are edited for one line at a time
@@ -77,14 +118,13 @@ export default function LineItemDialog({ open, onClose, onSave, type = 'part', e
     const toggleService = (svc) => {
         setError('');
         setManual(false);
-        const next = selectedIds.includes(svc._id)
-            ? selectedIds.filter((id) => id !== svc._id)
-            : [...selectedIds, svc._id];
-        setSelectedIds(next);
-        if (next.length === 1) {
-            const only = catalog.find((c) => c._id === next[0]);
-            setName(only?.name || '');
-            setPrice(String(only?.price ?? ''));
+        const next = { ...selected };
+        if (next[svc._id]) delete next[svc._id]; else next[svc._id] = svc;
+        setSelected(next);
+        const picked = Object.values(next);
+        if (picked.length === 1) {
+            setName(picked[0].name || '');
+            setPrice(String(picked[0].price ?? ''));
         } else {
             setName('');
             setPrice('');
@@ -98,7 +138,7 @@ export default function LineItemDialog({ open, onClose, onSave, type = 'part', e
         } else {
             // "Other" is used on its own, so clear the ticked services
             setManual(true);
-            setSelectedIds([]);
+            setSelected({});
         }
         setName('');
         setPrice('');
@@ -118,8 +158,10 @@ export default function LineItemDialog({ open, onClose, onSave, type = 'part', e
             setPrice('');
             setDiscountPrice('');
             setDiscountType('flat');
-            setSelectedIds([]);
+            setSelected({});
             setManual(false);
+            setSearch('');
+            setDebouncedSearch('');
         }
         setError('');
     }, [open, editItem, nameKey]);
@@ -192,14 +234,22 @@ export default function LineItemDialog({ open, onClose, onSave, type = 'part', e
                             <label className="block text-sm text-gray-600 mb-1">
                                 Select Services <span className="text-gray-400">(tick one or more)</span>
                             </label>
-                            {catalogLoading ? (
-                                <div className="flex items-center gap-2 px-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-500">
-                                    <LoaderCircle size={16} className="animate-spin text-amber-500" /> Loading services...
-                                </div>
-                            ) : (
-                                <div className="max-h-60 overflow-y-auto rounded-lg border border-gray-200 divide-y divide-gray-100">
-                                    {shownCatalog.map((svc) => {
-                                        const checked = selectedIds.includes(svc._id);
+                            <div className="relative mb-2">
+                                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                                <input
+                                    value={search}
+                                    onChange={(event) => setSearch(event.target.value)}
+                                    placeholder="Search services…"
+                                    className="w-full rounded-lg border border-gray-300 py-2 pl-9 pr-9 text-sm focus:border-amber-500 focus:ring-amber-500"
+                                />
+                                {catalogLoading && (
+                                    <LoaderCircle size={15} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-amber-500" />
+                                )}
+                            </div>
+                            <div className="rounded-lg border border-gray-200">
+                                <div onScroll={onCatalogScroll} className="max-h-60 overflow-y-auto divide-y divide-gray-100">
+                                    {catalog.map((svc) => {
+                                        const checked = Boolean(selected[svc._id]);
                                         return (
                                             <label
                                                 key={svc._id}
@@ -213,7 +263,7 @@ export default function LineItemDialog({ open, onClose, onSave, type = 'part', e
                                                 />
                                                 <span className="flex-1">
                                                     <span className="block text-sm font-medium text-gray-800">{svc.name}</span>
-                                                    {!bikeMatched && svc.brandName && (
+                                                    {!modelId && svc.brandName && (
                                                         <span className="block text-xs font-medium text-amber-700">{svc.brandName} {svc.modelName}</span>
                                                     )}
                                                     <span className="line-clamp-2 block text-xs text-gray-500">
@@ -224,20 +274,37 @@ export default function LineItemDialog({ open, onClose, onSave, type = 'part', e
                                             </label>
                                         );
                                     })}
-                                    <label className={`flex cursor-pointer items-start gap-3 px-3 py-2.5 hover:bg-amber-50 ${manual ? 'bg-amber-50' : ''}`}>
-                                        <input
-                                            type="checkbox"
-                                            checked={manual}
-                                            onChange={toggleManual}
-                                            className="mt-1 h-4 w-4 accent-amber-500"
-                                        />
-                                        <span className="flex-1">
-                                            <span className="block text-sm font-medium text-gray-800">Other (enter manually)</span>
-                                            <span className="block text-xs text-gray-500">Type your own service name and price</span>
-                                        </span>
-                                    </label>
+                                    {catalogLoading && catalog.length === 0 && (
+                                        <div className="flex items-center gap-2 px-3 py-3 text-sm text-gray-500">
+                                            <LoaderCircle size={16} className="animate-spin text-amber-500" /> Loading services...
+                                        </div>
+                                    )}
+                                    {!catalogLoading && catalog.length === 0 && (
+                                        <p className="px-3 py-4 text-center text-sm text-gray-500">
+                                            {debouncedSearch
+                                                ? `No services match "${debouncedSearch}".`
+                                                : brandId ? 'No saved services for this bike yet.' : 'No saved services yet.'}
+                                        </p>
+                                    )}
+                                    {catalogMore && (
+                                        <div className="flex justify-center py-3">
+                                            <LoaderCircle size={16} className="animate-spin text-amber-500" />
+                                        </div>
+                                    )}
                                 </div>
-                            )}
+                                <label className={`flex cursor-pointer items-start gap-3 border-t border-gray-200 px-3 py-2.5 hover:bg-amber-50 ${manual ? 'bg-amber-50' : ''}`}>
+                                    <input
+                                        type="checkbox"
+                                        checked={manual}
+                                        onChange={toggleManual}
+                                        className="mt-1 h-4 w-4 accent-amber-500"
+                                    />
+                                    <span className="flex-1">
+                                        <span className="block text-sm font-medium text-gray-800">Other (enter manually)</span>
+                                        <span className="block text-xs text-gray-500">Type your own service name and price</span>
+                                    </span>
+                                </label>
+                            </div>
                             {multi && (
                                 <div className="mt-2 rounded-lg border border-amber-100 bg-amber-50 p-3 text-sm">
                                     <div className="flex justify-between font-semibold text-gray-800">
@@ -249,13 +316,11 @@ export default function LineItemDialog({ open, onClose, onSave, type = 'part', e
                                     </p>
                                 </div>
                             )}
-                            {!catalogLoading && catalog.length > 0 && (
-                                <p className="mt-1 text-xs text-gray-500">
-                                    {bikeMatched
-                                        ? `Showing services for ${[vehicle?.brand, vehicle?.modelName || vehicle?.model].filter(Boolean).join(' ')}.`
-                                        : 'No saved services match this invoice\'s vehicle, so all services are shown.'}
-                                </p>
-                            )}
+                            <p className="mt-1 text-xs text-gray-500">
+                                {brandId
+                                    ? `Showing services for ${bikeLabel}. Scroll down to load more.`
+                                    : 'Choose a brand and model in the Vehicle section to see only that bike\'s services. Scroll down to load more.'}
+                            </p>
                             {catalogError && <p className="mt-1 text-xs text-amber-700">{catalogError}</p>}
                         </div>
                     )}
