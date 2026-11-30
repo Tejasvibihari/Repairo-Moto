@@ -117,7 +117,9 @@ const SORTS = {
 };
 
 // GET /  — list services.
-// Filters : ?brandId=  ?modelId=  ?search=  ?minPrice=  ?maxPrice=
+// Filters : ?brandId=  ?modelId=  ?search=  ?searchIn=  ?minPrice=  ?maxPrice=
+//           search matches name + brand + model by default; `searchIn` is a comma list of
+//           name,description,brand,model to narrow or widen that (e.g. searchIn=name).
 // Sort    : ?sortBy=priority(default)|name_asc|name_desc|price_asc|price_desc|time_asc|time_desc|newest|oldest
 // Paging  : ?page=1&limit=20 (limit max 100). Answers with `pagination`.
 // With NONE of page / limit, every matching service is returned (used by the invoice
@@ -138,7 +140,11 @@ export const listServices = async (req, res) => {
         const term = String(search ?? '').trim().slice(0, 100);
         if (term) {
             const rx = new RegExp(escapeRegex(term), 'i');
-            filter.$or = [{ name: rx }, { description: rx }, { brandName: rx }, { modelName: rx }];
+            const FIELDS = { name: 'name', description: 'description', brand: 'brandName', model: 'modelName' };
+            const asked = String(req.query.searchIn ?? '').split(',').map((f) => FIELDS[f.trim()]).filter(Boolean);
+            // description is opt-in: it can hold HTML, so a short term would match the tags
+            const fields = asked.length ? asked : ['name', 'brandName', 'modelName'];
+            filter.$or = fields.map((f) => ({ [f]: rx }));
         }
 
         const price = {};
