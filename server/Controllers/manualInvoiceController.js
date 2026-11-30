@@ -2,10 +2,16 @@ import ManualInvoice from '../Models/manualInvoiceModel.js';
 import Lead from '../Models/leadModel.js';
 import Employee from '../Models/employeeModel.js';
 
-// Statuses that must not be downgraded back to 'booked' when an invoice is linked
+// A lead that has an invoice generated for it is a finished job, so its status becomes
+// 'completed'. 'direct_booking' leads keep that status (it says how the job came in).
 const FINAL_LEAD_STATUSES = ['completed', 'direct_booking'];
-const markLeadBooked = (lead) => {
-    if (!FINAL_LEAD_STATUSES.includes(lead.status)) lead.status = 'booked';
+const markLeadCompleted = (lead) => {
+    if (!FINAL_LEAD_STATUSES.includes(lead.status)) lead.status = 'completed';
+};
+// When an invoice is taken off a lead, the lead goes back to 'interested' (invoices linked
+// before this change left the lead as 'booked', so both are released).
+const releaseLeadStatus = (lead) => {
+    if (lead.status === 'completed' || lead.status === 'booked') lead.status = 'interested';
 };
 const UNLINKED = { linked: false, invoiceId: null, linkedAt: null };
 // GET /mechanics - the mechanics (employees with position "mechanic") that can be chosen
@@ -233,7 +239,7 @@ export const createManualInvoice = async (req, res) => {
                     invoiceId: invoice._id,
                     linkedAt: new Date(),
                 };
-                markLeadBooked(lead);
+                markLeadCompleted(lead);
 
                 await lead.save();
             } catch (err) {
@@ -397,10 +403,8 @@ export const updateManualInvoice = async (req, res) => {
                 if (oldLead) {
                     oldLead.invoice = { ...UNLINKED };
 
-                    // No longer associated → don't keep it as booked
-                    if (oldLead.status === 'booked') {
-                        oldLead.status = 'interested';
-                    }
+                    // No longer associated → don't keep it as completed
+                    releaseLeadStatus(oldLead);
 
                     await oldLead.save();
                 }
@@ -473,9 +477,7 @@ export const updateManualInvoice = async (req, res) => {
 
                 for (const previous of previousLeads) {
                     previous.invoice = { ...UNLINKED };
-                    if (previous.status === 'booked') {
-                        previous.status = 'interested';
-                    }
+                    releaseLeadStatus(previous);
                     await previous.save();
                 }
 
@@ -485,7 +487,7 @@ export const updateManualInvoice = async (req, res) => {
                     invoiceId: invoice._id,
                     linkedAt: newLead.invoice?.linkedAt || new Date(),
                 };
-                markLeadBooked(newLead);
+                markLeadCompleted(newLead);
                 await newLead.save();
 
                 updates.leadId = newLead._id;
@@ -508,12 +510,16 @@ export const updateManualInvoice = async (req, res) => {
             if (linkedLeadId) {
                 const linkedLead = await Lead.findById(linkedLeadId);
                 if (linkedLead) {
+                    const alreadyLinked = linkedLead.invoice?.linked
+                        && String(linkedLead.invoice?.invoiceId) === String(invoice._id);
                     linkedLead.invoice = linkedLead.invoice || {};
                     linkedLead.invoice.linked = true;
                     linkedLead.invoice.invoiceId = invoice._id;
                     linkedLead.invoice.linkedAt = linkedLead.invoice.linkedAt || new Date();
 
-                    markLeadBooked(linkedLead);
+                    // Only set the status when the link is new, or to upgrade a lead an older
+                    // version left as 'booked' - a later manual status change is not overwritten.
+                    if (!alreadyLinked || linkedLead.status === 'booked') markLeadCompleted(linkedLead);
 
                     await linkedLead.save();
                 }
@@ -573,16 +579,19 @@ export const deleteManualInvoice = async (req, res) => {
             });
         }
 
-        // 2. Remove invoice association from every lead pointing at it
-        await Lead.updateMany(
-            {
-                $or: [
-                    ...(invoice.leadId ? [{ _id: invoice.leadId }] : []),
-                    { 'invoice.invoiceId': invoice._id },
-                ],
-            },
-            { $set: { invoice: { ...UNLINKED } } }
-        );
+        // 2. Remove invoice association from every lead pointing at it; a lead that was
+        //    completed only because of this invoice goes back to 'interested'.
+        const linkedLeads = await Lead.find({
+            $or: [
+                ...(invoice.leadId ? [{ _id: invoice.leadId }] : []),
+                { 'invoice.invoiceId': invoice._id },
+            ],
+        });
+        for (const linkedLead of linkedLeads) {
+            linkedLead.invoice = { ...UNLINKED };
+            releaseLeadStatus(linkedLead);
+            await linkedLead.save();
+        }
 
         // 3. Delete invoice
         await ManualInvoice.findByIdAndDelete(id);
