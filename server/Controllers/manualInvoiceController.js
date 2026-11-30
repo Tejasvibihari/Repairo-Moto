@@ -1,5 +1,6 @@
 import ManualInvoice from '../Models/manualInvoiceModel.js';
 import Lead from '../Models/leadModel.js';
+import Employee from '../Models/employeeModel.js';
 
 // Statuses that must not be downgraded back to 'booked' when an invoice is linked
 const FINAL_LEAD_STATUSES = ['completed', 'direct_booking'];
@@ -7,6 +8,26 @@ const markLeadBooked = (lead) => {
     if (!FINAL_LEAD_STATUSES.includes(lead.status)) lead.status = 'booked';
 };
 const UNLINKED = { linked: false, invoiceId: null, linkedAt: null };
+// GET /mechanics - the mechanics (employees with position "mechanic") that can be chosen
+// on an invoice. Only id, name and phone are returned.
+export const listMechanics = async (req, res) => {
+    try {
+        const employees = await Employee.find({ position: 'mechanic' })
+            .select('firstName lastName phone')
+            .sort({ firstName: 1, lastName: 1 })
+            .lean();
+        const mechanics = employees.map((e) => ({
+            _id: e._id,
+            name: `${e.firstName || ''} ${e.lastName || ''}`.replace(/\s+/g, ' ').trim() || 'Unnamed mechanic',
+            phone: e.phone || '',
+        }));
+        return res.status(200).json({ success: true, count: mechanics.length, mechanics });
+    } catch (error) {
+        console.error('listMechanics error:', error);
+        return res.status(500).json({ success: false, message: 'Server error' });
+    }
+};
+
 // Helper: build filter object from query string
 const buildFilter = (query) => {
     const filter = {};

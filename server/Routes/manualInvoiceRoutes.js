@@ -5,6 +5,7 @@ import {
     deleteManualInvoice,
     getManualInvoiceById,
     getAllManualInvoices,
+    listMechanics,
 } from '../Controllers/manualInvoiceController.js';
 import authAdmin from '../Middleware/authAdmin.js';
 
@@ -29,6 +30,9 @@ router.post('/', adminOnly, createManualInvoice);
 
 // Get all manual invoices (admin only)
 router.get('/', adminOnly, getAllManualInvoices);
+
+// Mechanics to pick from on the create-invoice screen (must stay above '/:id')
+router.get('/mechanics', adminOnly, listMechanics);
 
 // Get a single manual invoice by ID.
 // Staff (e.g. telecallers) can open the invoice linked to one of their leads.

@@ -52,8 +52,11 @@ const manualInvoiceSchema = new mongoose.Schema(
             bs: { type: String, trim: true },
         },
 
-        // ─── Mechanic (typed in while creating the invoice; printed on the PDF) ──
+        // ─── Mechanic (picked from the employees while creating the invoice) ──────
+        // name / phone are a snapshot so the printed invoice never changes if the
+        // employee is renamed or removed later.
         mechanic: {
+            id: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', default: null },
             name: { type: String, trim: true, maxlength: 100 },
             phone: { type: String, trim: true, maxlength: 20 },
         },
