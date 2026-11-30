@@ -102,11 +102,29 @@ const resolveTargets = async (body = {}) => {
 
 const isDuplicateKey = (err) => err?.code === 11000;
 
-// GET /  — services ordered by priority (lowest first), then name.
-// Optional filters: ?brandId=  and  ?brandId=&modelId=  (a model needs its brand).
+const escapeRegex = (str) => String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const SORTS = {
+    priority: { priority: 1, name: 1 },
+    name_asc: { name: 1 },
+    name_desc: { name: -1 },
+    price_asc: { price: 1, name: 1 },
+    price_desc: { price: -1, name: 1 },
+    time_asc: { estimatedMinutes: 1, name: 1 },
+    time_desc: { estimatedMinutes: -1, name: 1 },
+    newest: { createdAt: -1 },
+    oldest: { createdAt: 1 },
+};
+
+// GET /  — list services.
+// Filters : ?brandId=  ?modelId=  ?search=  ?minPrice=  ?maxPrice=
+// Sort    : ?sortBy=priority(default)|name_asc|name_desc|price_asc|price_desc|time_asc|time_desc|newest|oldest
+// Paging  : ?page=1&limit=20 (limit max 100). Answers with `pagination`.
+// With NONE of page / limit, every matching service is returned (used by the invoice
+// screen's "pick a saved service" list), so older clients keep working.
 export const listServices = async (req, res) => {
     try {
-        const { brandId, modelId } = req.query;
+        const { brandId, modelId, search, minPrice, maxPrice, sortBy } = req.query;
         const filter = {};
         if (brandId) {
             if (!mongoose.isValidObjectId(brandId)) return fail(res, 400, 'Invalid brand id.');
@@ -116,11 +134,50 @@ export const listServices = async (req, res) => {
             if (!mongoose.isValidObjectId(modelId)) return fail(res, 400, 'Invalid model id.');
             filter.model = modelId;
         }
-        const services = await Service.find(filter)
-            .collation(CASE_INSENSITIVE)
-            .sort({ priority: 1, name: 1 })
-            .lean();
-        return res.status(200).json({ success: true, count: services.length, services });
+
+        const term = String(search ?? '').trim().slice(0, 100);
+        if (term) {
+            const rx = new RegExp(escapeRegex(term), 'i');
+            filter.$or = [{ name: rx }, { description: rx }, { brandName: rx }, { modelName: rx }];
+        }
+
+        const price = {};
+        if (minPrice !== undefined && minPrice !== '') {
+            if (!Number.isFinite(Number(minPrice))) return fail(res, 400, 'Invalid minimum price.');
+            price.$gte = Number(minPrice);
+        }
+        if (maxPrice !== undefined && maxPrice !== '') {
+            if (!Number.isFinite(Number(maxPrice))) return fail(res, 400, 'Invalid maximum price.');
+            price.$lte = Number(maxPrice);
+        }
+        if (Object.keys(price).length) filter.price = price;
+
+        // _id as the last key keeps the order stable between pages.
+        const sort = { ...(SORTS[sortBy] || SORTS.priority), _id: 1 };
+
+        const paged = req.query.page !== undefined || req.query.limit !== undefined;
+        if (!paged) {
+            const services = await Service.find(filter).collation(CASE_INSENSITIVE).sort(sort).lean();
+            return res.status(200).json({ success: true, count: services.length, services });
+        }
+
+        const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
+        const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+        const [total, services] = await Promise.all([
+            Service.countDocuments(filter),
+            Service.find(filter)
+                .collation(CASE_INSENSITIVE)
+                .sort(sort)
+                .skip((page - 1) * limit)
+                .limit(limit)
+                .lean(),
+        ]);
+        return res.status(200).json({
+            success: true,
+            count: services.length,
+            services,
+            pagination: { page, limit, total, pages: Math.ceil(total / limit), hasMore: page * limit < total },
+        });
     } catch (error) {
         console.error('listServices error:', error);
         return fail(res, 500, 'Server error');

@@ -59,6 +59,7 @@ const serviceSchema = new mongoose.Schema({
 // A service name must be unique within a brand + model, ignoring upper/lower case.
 serviceSchema.index({ brand: 1, model: 1, name: 1 }, { unique: true, collation: { locale: 'en', strength: 2 } });
 serviceSchema.index({ priority: 1, name: 1 });
+serviceSchema.index({ brand: 1, priority: 1, name: 1 });
 
 const Service = mongoose.model('Service', serviceSchema);
 export default Service;
