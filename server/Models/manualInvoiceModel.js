@@ -52,6 +52,12 @@ const manualInvoiceSchema = new mongoose.Schema(
             bs: { type: String, trim: true },
         },
 
+        // ─── Mechanic (typed in while creating the invoice; printed on the PDF) ──
+        mechanic: {
+            name: { type: String, trim: true, maxlength: 100 },
+            phone: { type: String, trim: true, maxlength: 20 },
+        },
+
         // ─── Service & Parts ──────────────────────────────────────────────────
         partsUsed: [
             {
