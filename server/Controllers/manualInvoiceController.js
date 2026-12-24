@@ -1,6 +1,7 @@
 import ManualInvoice from '../Models/manualInvoiceModel.js';
 import Lead from '../Models/leadModel.js';
 import Employee from '../Models/employeeModel.js';
+import { clientOf } from '../Utils/channel.js';
 
 // A lead that has an invoice generated for it is a finished job, so its status becomes
 // 'completed'. 'direct_booking' leads keep that status (it says how the job came in).
@@ -228,7 +229,11 @@ export const createManualInvoice = async (req, res) => {
         }
 
         // 4. Create invoice
-        const invoice = new ManualInvoice(invoiceData);
+        const invoice = new ManualInvoice({
+            ...invoiceData,
+            channel: `staff_${clientOf(req)}`,
+            createdBy: { id: req.user._id, name: req.user.leadBy },
+        });
         await invoice.save();
 
         // 5. If invoice is linked to a lead, update lead record to reflect booking
@@ -261,6 +266,8 @@ export const updateManualInvoice = async (req, res) => {
     try {
         const { id } = req.params;
         const updates = { ...req.body };
+        delete updates.channel;
+        delete updates.createdBy;
 
         // ─────────────────────────────────────────────
         // 1. Find existing invoice
@@ -348,6 +355,13 @@ export const updateManualInvoice = async (req, res) => {
                     });
                 }
             }
+        }
+
+        // The website and the app send "paid today" on every save. Correcting an invoice that was
+        // already paid must not move its money to another day in the reports.
+        const paidOn = invoice.status === 'paid' && invoice.paymentDetails?.paymentDate;
+        if (paidOn && updates.paymentDetails && (updates.status || 'paid') === 'paid') {
+            updates.paymentDetails = { ...updates.paymentDetails, paymentDate: paidOn };
         }
 
         // ─────────────────────────────────────────────

@@ -1,51 +1,140 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlarmClock, ArrowRight, CalendarCheck, CheckCircle2, LoaderCircle, Plus, RefreshCw, Users } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { leadApi, leadError } from '../../service/leadApi';
+import CircularLoading from '../../components/ui/CircularLoading';
+import { INK, axisCount, axisMoney, count, day, money, rangeText } from '../../components/analytics/format';
+import { RankBars, TableToggle, TrendChart, TrendTable } from '../../components/analytics/charts';
+import { Card, Change, Customise, Empty, Legend, PeriodPicker, STEPS, Segmented, Select, Stat, periodReady } from '../../components/analytics/ui';
+import useStored from '../../components/analytics/useStored';
 
-const cards = [
-    { key: 'totalAssigned', label: 'Total leads', icon: Users, tone: 'bg-blue-50 text-blue-600' },
-    { key: 'newToday', label: 'Added today', icon: Plus, tone: 'bg-violet-50 text-violet-600' },
-    { key: 'followUpsToday', label: 'Follow-ups today', icon: AlarmClock, tone: 'bg-amber-50 text-amber-600' },
-    { key: 'bookedCount', label: 'Booked', icon: CalendarCheck, tone: 'bg-emerald-50 text-emerald-600' },
+const BLOCKS = [
+    { id: 'trend', label: 'Day by day chart' },
+    { id: 'sources', label: 'Where leads come from' },
+    { id: 'status', label: 'Lead status' },
+    { id: 'hours', label: 'Hours worked' },
+    { id: 'payments', label: 'Latest payments' },
+    { id: 'recent', label: 'Recent leads' },
 ];
+const LEADS = [{ id: 'converted', label: 'Converted', color: '#b8800f' }, { id: 'open', label: 'Not converted yet', color: '#2a6fb5' }];
+const MONEY = [{ id: 'revenue', label: 'Money received', color: '#b8800f' }];
+const TOTAL = [{ id: 'n', label: 'Leads', color: INK }];
+const HOURS = [{ id: 'hours', label: 'Hours worked', color: INK }];
+const words = (s) => { const t = String(s || 'other').replace(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
+const hoursText = (h) => `${Math.floor(h || 0)}h ${String(Math.round(((h || 0) % 1) * 60)).padStart(2, '0')}m`;
+const START = { period: 'month', from: '', to: '', group: '', measure: 'leads', kind: 'bar', hidden: [] };
+const underline = 'font-medium underline decoration-primary decoration-2 underline-offset-4';
 
 export default function TelecallerDashboard() {
+    const [view, setView] = useStored('repairo-telecaller-dashboard', START);
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [table, setTable] = useState(false);
+    const latest = useRef(0);
 
-    const load = useCallback(async () => {
-        try {
-            setError('');
-            const response = await leadApi.dashboard();
-            setData(response.data);
-        } catch (err) {
-            setError(leadError(err, 'Unable to load your lead dashboard.'));
-        } finally {
-            setLoading(false);
-        }
-    }, []);
+    const { period, from, to, group } = view;
+    useEffect(() => {
+        if (!periodReady({ period, from, to })) return;
+        const id = ++latest.current;
+        setLoading(true);
+        leadApi.dashboard(Object.fromEntries(Object.entries({ period, ...(period === 'custom' && { from, to }), group }).filter(([, v]) => v)))
+            .then((r) => { if (id === latest.current) { setData(r.data); setError(''); } })
+            .catch((e) => { if (id === latest.current) setError(leadError(e, 'Could not load your dashboard.')); })
+            .finally(() => { if (id === latest.current) setLoading(false); });
+    }, [period, from, to, group]);
 
-    useEffect(() => { load(); }, [load]);
+    const a = data?.analytics;
+    const isMoney = view.measure === 'money';
+    const points = useMemo(() => (a?.points || []).map((p) => ({ ...p, open: p.leads - p.converted })), [a]);
 
-    if (loading) return <div className="flex min-h-[60vh] items-center justify-center"><LoaderCircle className="animate-spin text-primary" /></div>;
-    if (error) return <div className="rounded-2xl border border-red-200 bg-red-50 p-8 text-center text-red-700"><p>{error}</p><button onClick={load} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-secondary px-4 py-2 text-sm font-semibold text-white"><RefreshCw size={15} /> Try again</button></div>;
+    if (!a) {
+        return (
+            <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4">
+                {error ? <><p role="alert" className="text-sm text-red-700">{error}</p><button type="button" onClick={() => setView(START)} className="h-9 rounded-lg bg-primary px-4 text-sm font-medium text-secondary">Reset and try again</button></> : <CircularLoading />}
+            </div>
+        );
+    }
 
-    const counts = data?.countsByStatus || {};
-    const max = Math.max(1, ...Object.values(counts));
+    const show = (id) => !view.hidden.includes(id);
+    const series = isMoney ? MONEY : LEADS;
+    const title = isMoney ? 'Money from your leads and invoices' : 'Leads you added';
+    const late = data.overdueFollowUps;
+
     return (
-        <div className="space-y-6">
-            <div className="flex flex-wrap items-end justify-between gap-4">
-                <div><p className="text-sm font-semibold uppercase tracking-[0.18em] text-primary">Telecaller workspace</p><h1 className="mt-1 text-3xl font-extrabold text-secondary">Good to see you back</h1><p className="mt-1 text-sm text-gray-500">Keep every conversation moving and every follow-up visible.</p></div>
-                <div className="flex gap-2"><button onClick={load} className="inline-flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 shadow-sm"><RefreshCw size={16} /> Refresh</button><Link to="/employee/leads/new" className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-secondary shadow-sm"><Plus size={17} /> Add lead</Link></div>
+        <div className="mx-auto max-w-[1440px] space-y-4 text-[#292929]">
+            <header className="flex flex-wrap items-end justify-between gap-3">
+                <div><h1 className="text-2xl font-semibold text-[#171717]">Your leads and sales</h1><p className="mt-1 text-sm text-[#525252]">{rangeText(a.range)}</p></div>
+                <div className="flex flex-wrap gap-2">
+                    <Customise blocks={BLOCKS} hidden={view.hidden} onChange={(hidden) => setView({ hidden })} />
+                    <Link to="/employee/leads/new" className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-secondary"><Plus size={16} strokeWidth={1.5} /> Add lead</Link>
+                </div>
+            </header>
+
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-secondary p-5 text-white">
+                <p><span className="text-2xl font-semibold tabular-nums">{count(data.followUpsToday)}</span> {data.followUpsToday === 1 ? 'follow-up' : 'follow-ups'} today{late > 0 && <>, <span className="font-semibold tabular-nums text-primary">{count(late)}</span> overdue</>}</p>
+                <Link to="/employee/leads?status=follow_up" className="inline-flex h-9 items-center rounded-lg bg-primary px-4 text-sm font-medium text-secondary">Open follow-ups</Link>
+            </section>
+
+            <div className="flex flex-wrap items-center gap-2"><PeriodPicker value={view} onChange={setView} /></div>
+            {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+
+            <div aria-busy={loading} className={`space-y-4 transition-opacity ${loading ? 'opacity-50' : ''}`}>
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <Stat label="Leads added" value={count(a.leads.added)}><Change change={a.leads.change} /></Stat>
+                    <Stat label="Converted" value={`${a.leads.conversionPct}%`}>{count(a.leads.converted)} of {count(a.leads.added)} leads</Stat>
+                    <Stat label="Money received" value={money(a.revenue.total)}><Change change={a.revenue.change} /></Stat>
+                    <Stat label="Still to collect" value={money(a.revenue.bills.due)}>{count(a.revenue.bills.dueCount)} unpaid of {count(a.revenue.bills.count)} bills</Stat>
+                </div>
+
+                {show('trend') && (
+                    <Card title={title} note={isMoney ? 'Manual invoices made from your leads or by you, on the day they were paid' : 'By the day you added them'} actions={<>
+                        <Segmented label="Measure" value={view.measure} onChange={(measure) => setView({ measure })} options={[{ value: 'leads', label: 'Leads' }, { value: 'money', label: 'Money' }]} />
+                        <Segmented label="Chart type" value={view.kind} onChange={(kind) => setView({ kind })} options={[{ value: 'bar', label: 'Bars' }, { value: 'line', label: 'Lines' }]} />
+                        <Select label="Chart steps" value={group} options={STEPS} onChange={(v) => setView({ group: v })} />
+                        <TableToggle on={table} onChange={setTable} />
+                    </>}>
+                        {series.length > 1 && <div className="mb-3"><Legend series={series} /></div>}
+                        {table
+                            ? <TrendTable points={points} series={series} granularity={a.granularity} format={isMoney ? money : count} />
+                            : <TrendChart key={`${period}${group}`} points={points} series={series} granularity={a.granularity} kind={view.kind} format={isMoney ? money : count} axis={isMoney ? axisMoney : axisCount} label={title} />}
+                    </Card>
+                )}
+
+                <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
+                    {show('sources') && (
+                        <Card title="Where leads come from" note="And how many of them converted">
+                            <div className="mb-4"><Legend series={LEADS} /></div>
+                            <RankBars rows={a.sources.map((s) => ({ name: words(s.name), converted: s.converted, open: s.total - s.converted }))} series={LEADS} format={count} />
+                        </Card>
+                    )}
+                    {show('status') && (
+                        <Card title="Lead status" note="Leads added in this period" actions={<Link to="/employee/leads" className={`text-sm ${underline}`}>All leads</Link>}>
+                            <RankBars limit={9} rows={Object.entries(a.statuses).map(([s, n]) => ({ name: words(s), n })).sort((x, y) => y.n - x.n)} series={TOTAL} format={count} />
+                        </Card>
+                    )}
+                    {show('payments') && (
+                        <Card title="Latest payments" note="From your leads and invoices">
+                            {a.recentPayments.length ? (
+                                <ul className="divide-y divide-black/[0.06]">{a.recentPayments.map((p) => <li key={p.id} className="flex items-center justify-between gap-3 py-2.5 text-sm first:pt-0"><div className="min-w-0"><p className="truncate font-medium text-[#171717]">{p.customer || p.ref}</p><p className="truncate text-[#666]">{p.ref}, {p.method}, {day(p.at)}</p></div><span className="font-medium tabular-nums">{money(p.amount)}</span></li>)}</ul>
+                            ) : <Empty>No payments in this period</Empty>}
+                        </Card>
+                    )}
+                    {show('hours') && (
+                        <Card title="Hours worked" note="Last 7 days">
+                            {data.week?.some((d) => d.minutes) ? <RankBars rows={data.week.map((d) => ({ name: day(`${d.date}T12:00:00+05:30`), hours: d.minutes / 60 }))} series={HOURS} format={hoursText} /> : <Empty>No attendance in the last 7 days</Empty>}
+                        </Card>
+                    )}
+                </div>
+
+                {show('recent') && (
+                    <Card title="Recent leads" actions={<Link to="/employee/leads" className={`text-sm ${underline}`}>All leads</Link>}>
+                        {data.recentLeads?.length ? (
+                            <ul className="divide-y divide-black/[0.06]">{data.recentLeads.slice(0, 6).map((l) => <li key={l._id}><Link to={`/employee/leads/${l._id}`} className="flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 text-sm transition-colors hover:bg-[#f7f7f7]"><div className="min-w-0"><p className="truncate font-medium text-[#171717]">{l.customer?.name}</p><p className="truncate text-[#666]">{l.customer?.phone}</p></div><span className="text-[#525252]">{words(l.status)}</span></Link></li>)}</ul>
+                        ) : <Empty>No leads yet</Empty>}
+                    </Card>
+                )}
             </div>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{cards.map(({ key, label, icon: Icon, tone }) => <div key={key} className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm"><div className={`mb-5 flex h-10 w-10 items-center justify-center rounded-xl ${tone}`}><Icon size={19} /></div><p className="text-3xl font-extrabold text-secondary">{data?.[key] || 0}</p><p className="mt-1 text-sm text-gray-500">{label}</p></div>)}</div>
-            <div className="grid gap-6 xl:grid-cols-[1.35fr_1fr]">
-                <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"><div className="mb-5 flex items-center justify-between"><div><h2 className="text-lg font-bold text-secondary">Lead pipeline</h2><p className="text-sm text-gray-500">Your current lead status mix</p></div><Link to="/employee/leads" className="inline-flex items-center gap-1 text-sm font-bold text-primary">View all <ArrowRight size={15} /></Link></div><div className="space-y-4">{Object.entries(counts).length ? Object.entries(counts).map(([status, count]) => <div key={status}><div className="mb-1 flex justify-between text-sm"><span className="capitalize text-gray-600">{status.replace('_', ' ')}</span><span className="font-bold text-secondary">{count}</span></div><div className="h-2 overflow-hidden rounded-full bg-gray-100"><div className="h-full rounded-full bg-primary" style={{ width: `${(count / max) * 100}%` }} /></div></div>) : <p className="text-sm text-gray-500">Your lead pipeline will appear here.</p>}</div></section>
-                <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"><div className="mb-5 flex items-center justify-between"><h2 className="text-lg font-bold text-secondary">Recent leads</h2><Link to="/employee/leads" className="text-sm font-bold text-primary">See all</Link></div><div className="divide-y divide-gray-100">{(data?.recentLeads || []).slice(0, 5).map((lead) => <Link key={lead._id} to={`/employee/leads/${lead._id}`} className="flex items-center justify-between gap-3 py-3 first:pt-0"><div className="min-w-0"><p className="truncate text-sm font-bold text-secondary">{lead.customer?.name}</p><p className="mt-1 truncate text-xs text-gray-500">{lead.customer?.phone}</p></div><span className="rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-bold capitalize text-gray-600">{lead.status?.replace('_', ' ')}</span></Link>)}{!data?.recentLeads?.length && <p className="text-sm text-gray-500">No leads yet.</p>}</div></section>
-            </div>
-            <div className="rounded-2xl bg-secondary p-6 text-white"><div className="flex flex-wrap items-center justify-between gap-4"><div><p className="text-xl font-bold">Follow-ups need attention</p><p className="mt-1 text-sm text-gray-300">{data?.overdueFollowUps || 0} overdue follow-ups are waiting for action.</p></div><Link to="/employee/leads?status=follow_up" className="rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-secondary">Open follow-ups</Link></div></div>
         </div>
     );
 }

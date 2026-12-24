@@ -1,7 +1,7 @@
 import axiosClient from './axiosClient';
 
 export const leadApi = {
-    dashboard: async () => (await axiosClient.get('/api/employee/dashboard')).data,
+    dashboard: async (params = {}) => (await axiosClient.get('/api/employee/dashboard', { params })).data,
     list: async (params = {}) => (await axiosClient.get('/api/lead', { params })).data,
     get: async (id) => (await axiosClient.get(`/api/lead/${id}`)).data,
     create: async (payload) => (await axiosClient.post('/api/lead/new', payload)).data,

@@ -11,6 +11,8 @@ const orderSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
     },
+    // Where it was booked. Set by the server; empty on orders made before this was recorded.
+    channel: { type: String, enum: ['customer_app', 'customer_web', 'staff_app', 'staff_web'], default: undefined },
     name: { type: String, required: true, trim: true },
     email: { type: String },
     contactNo: { type: String, required: true, trim: true },

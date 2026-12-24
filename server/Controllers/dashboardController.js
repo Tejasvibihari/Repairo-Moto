@@ -5,171 +5,10 @@ import Employee from '../Models/employeeModel.js';
 import Vendor from '../Models/vendorModel.js';
 import mongoose from 'mongoose';
 import { countOrdersByBucket, orderScopeFor } from '../Utils/employeeStats.js';
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Date helpers — everything is bucketed in IST (Asia/Kolkata, UTC+05:30) so that
-// "Today" means the admin's today, not the server's (usually UTC) today.
-// ─────────────────────────────────────────────────────────────────────────────
-const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-const DAY_MS = 24 * 60 * 60 * 1000;
-const TZ = 'Asia/Kolkata';
-
-// Midnight IST of the day containing `date`, returned as a real UTC Date.
-const startOfDayIST = (date) => {
-    const shifted = new Date(date.getTime() + IST_OFFSET_MS);
-    shifted.setUTCHours(0, 0, 0, 0);
-    return new Date(shifted.getTime() - IST_OFFSET_MS);
-};
-
-// 'YYYY-MM-DD' (an IST calendar day) → midnight IST as UTC Date, or null.
-const parseISTDate = (str) => {
-    if (typeof str !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(str)) return null;
-    const d = new Date(`${str}T00:00:00+05:30`);
-    return Number.isNaN(d.getTime()) ? null : d;
-};
-
-const PERIODS = ['today', 'yesterday', 'week', 'last7', 'last30', 'month', 'year', 'custom'];
-
-/**
- * Resolve a period key into a half-open range [start, end).
- * Also returns the immediately preceding range of equal length so the UI can
- * show "vs previous period" deltas.
- *
- *  today      – since midnight IST
- *  yesterday  – yesterday midnight → today midnight
- *  week       – calendar week to date (Monday 00:00 IST → now)
- *  last7      – last 7 days (incl. today)
- *  last30     – last 30 days (incl. today)
- *  month      – calendar month to date
- *  year       – calendar year to date
- *  custom     – ?from=YYYY-MM-DD&to=YYYY-MM-DD (both inclusive)
- */
-const resolveRange = ({ period, from, to }) => {
-    const now = new Date();
-    const todayStart = startOfDayIST(now);
-    const tomorrowStart = new Date(todayStart.getTime() + DAY_MS);
-    let start;
-    let end = tomorrowStart;
-
-    switch (period) {
-        case 'today':
-            start = todayStart;
-            break;
-        case 'yesterday':
-            start = new Date(todayStart.getTime() - DAY_MS);
-            end = todayStart;
-            break;
-        case 'week': {
-            // todayStart shifted by the IST offset reads as 00:00 UTC of the IST day,
-            // so getUTCDay() is the IST weekday. Monday = 0.
-            const dow = (new Date(todayStart.getTime() + IST_OFFSET_MS).getUTCDay() + 6) % 7;
-            start = new Date(todayStart.getTime() - dow * DAY_MS);
-            break;
-        }
-        case 'last7':
-            start = new Date(todayStart.getTime() - 6 * DAY_MS);
-            break;
-        case 'last30':
-            start = new Date(todayStart.getTime() - 29 * DAY_MS);
-            break;
-        case 'month': {
-            const s = new Date(todayStart.getTime() + IST_OFFSET_MS);
-            s.setUTCDate(1);
-            start = new Date(s.getTime() - IST_OFFSET_MS);
-            break;
-        }
-        case 'year': {
-            const s = new Date(todayStart.getTime() + IST_OFFSET_MS);
-            s.setUTCMonth(0, 1);
-            start = new Date(s.getTime() - IST_OFFSET_MS);
-            break;
-        }
-        case 'custom': {
-            const f = parseISTDate(from);
-            const t = parseISTDate(to);
-            if (!f || !t) return { error: 'Custom range needs valid from and to dates (YYYY-MM-DD).' };
-            if (t < f) return { error: '"To" date cannot be before "From" date.' };
-            if ((t - f) / DAY_MS > 731) return { error: 'Custom range cannot exceed 2 years.' };
-            start = f;
-            end = new Date(t.getTime() + DAY_MS); // make `to` inclusive
-            break;
-        }
-        default:
-            return { error: 'Invalid period.' };
-    }
-
-    const length = end.getTime() - start.getTime();
-    return {
-        start,
-        end,
-        prevStart: new Date(start.getTime() - length),
-        prevEnd: start,
-    };
-};
-
-// ── Chart bucketing ──────────────────────────────────────────────────────────
-// hour buckets for ≤ 1 day, day buckets up to ~3 months, month buckets beyond.
-const getGranularity = (start, end) => {
-    const days = (end - start) / DAY_MS;
-    if (days <= 1) return 'hour';
-    if (days <= 92) return 'day';
-    return 'month';
-};
-
-const BUCKET_FORMAT = { hour: '%H', day: '%Y-%m-%d', month: '%Y-%m' };
-
-const bucketKeyIST = (date, granularity) => {
-    const s = new Date(date.getTime() + IST_OFFSET_MS).toISOString(); // IST wall-clock as ISO
-    if (granularity === 'hour') return s.slice(11, 13);
-    if (granularity === 'day') return s.slice(0, 10);
-    return s.slice(0, 7);
-};
-
-// Mongo only returns buckets that have data; fill the gaps with zeros so the
-// chart's x-axis is continuous.
-const fillBuckets = (rows, start, end, granularity) => {
-    const map = new Map(rows.map((r) => [r._id, r]));
-    const out = [];
-    const push = (key) => {
-        const r = map.get(key);
-        out.push({ key, revenue: r?.revenue || 0, orders: r?.orders || 0 });
-    };
-
-    if (granularity === 'hour') {
-        for (let h = 0; h < 24; h++) push(String(h).padStart(2, '0'));
-    } else if (granularity === 'day') {
-        for (let t = start.getTime(); t < end.getTime(); t += DAY_MS) {
-            push(bucketKeyIST(new Date(t), 'day'));
-        }
-    } else {
-        const cur = new Date(start.getTime() + IST_OFFSET_MS);
-        cur.setUTCDate(1);
-        const last = new Date(end.getTime() - 1 + IST_OFFSET_MS);
-        while (cur <= last) {
-            push(cur.toISOString().slice(0, 7));
-            cur.setUTCMonth(cur.getUTCMonth() + 1);
-        }
-    }
-    return out;
-};
-
-const pctChange = (curr, prev) => {
-    if (!prev) return curr ? null : 0; // null → "new" (no baseline to compare to)
-    return Math.round(((curr - prev) / prev) * 1000) / 10;
-};
+import { DAY_MS, PERIODS, bucketKeyIST, bucketKeys, getGranularity, pctChange, resolveRange, startOfDayIST } from '../Utils/reportRange.js';
+import { breakdowns, getBills, getReceipts, publicReceipt, receiptsByBucket, round2, totals } from '../services/revenueService.js';
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-// Revenue actually collected on an order: full bill if paid, part-payment if partial.
-const COLLECTED_EXPR = {
-    $switch: {
-        branches: [
-            { case: { $eq: ['$paymentStatus', 'paid'] }, then: { $ifNull: ['$total.finalPayable', 0] } },
-            { case: { $eq: ['$paymentStatus', 'partial'] }, then: { $ifNull: ['$amountPaid', 0] } },
-        ],
-        default: 0,
-    },
-};
 
 // Orders that are booked but work has not started yet.
 const UPCOMING_STATUSES = ['Pending', 'Mechanic Assigned'];
@@ -182,7 +21,8 @@ const ISSUED_INVOICE_STATUSES = ['paid', 'unpaid'];
 //   from, to     YYYY-MM-DD (IST, inclusive) — required when period=custom
 //   city         exact city (case-insensitive)
 //   serviceType  'Schedule Repair' | 'Emergency Repair'
-//   mechanicId   Employee _id — orders that mechanic is assigned to
+//   mechanicId   Employee _id — orders and manual invoices of that mechanic
+//   group        day | week | month — chart step (default: chosen from the range)
 export const getAdminDashboard = async (req, res) => {
     try {
         const period = PERIODS.includes(req.query.period) ? req.query.period : 'month';
@@ -217,7 +57,7 @@ export const getAdminDashboard = async (req, res) => {
         const prevMatch = { ...scope, createdAt: { $gte: prevStart, $lt: prevEnd } };
         const billedMatch = { ...periodMatch, status: { $ne: 'Cancelled' }, 'total.finalPayable': { $gt: 0 } };
 
-        const granularity = getGranularity(start, end);
+        const granularity = getGranularity(start, end, req.query.group);
 
         // Upcoming = scheduled from today onwards, work not started. Ignores the
         // period filter on purpose (it is a look-ahead) but honours city / service /
@@ -231,8 +71,12 @@ export const getAdminDashboard = async (req, res) => {
             preferredDate: { $gte: todayStart },
         };
 
-        // Manual invoices only carry a city (service type / mechanic don't apply).
-        const invoiceScope = city ? { 'customerDetails.city': new RegExp(`^${escapeRegex(city)}$`, 'i') } : {};
+        // Manual invoices have a city and a mechanic, but no service type: they are left out when
+        // that filter is on, so every number on the page describes the same work.
+        const invoiceScope = serviceType ? { _id: null } : {};
+        if (city) invoiceScope['customerDetails.city'] = new RegExp(`^${escapeRegex(city)}$`, 'i');
+        if (mechanicId) invoiceScope['mechanic.id'] = scope.mechanicIds;
+        const money = { orders: scope, manual: serviceType ? null : invoiceScope };
         const invoiceMatch = { ...invoiceScope, invoiceDate: { $gte: start, $lt: end } };
         const prevInvoiceMatch = {
             ...invoiceScope,
@@ -247,11 +91,13 @@ export const getAdminDashboard = async (req, res) => {
             periodOrders,
             prevOrders,
             statusAgg,
-            revenueAgg,
-            prevRevenueAgg,
+            receipts,
+            prevReceipts,
+            bills,
             paymentAgg,
             recentOrders,
-            chartAgg,
+            bookedOrders,
+            bookedInvoices,
             topServices,
             totalUsers,
             newUsers,
@@ -275,14 +121,9 @@ export const getAdminDashboard = async (req, res) => {
                 { $group: { _id: '$status', count: { $sum: 1 } } },
             ]),
 
-            Order.aggregate([
-                { $match: periodMatch },
-                { $group: { _id: null, total: { $sum: COLLECTED_EXPR } } },
-            ]),
-            Order.aggregate([
-                { $match: prevMatch },
-                { $group: { _id: null, total: { $sum: COLLECTED_EXPR } } },
-            ]),
+            getReceipts({ start, end, ...money }),
+            getReceipts({ start: prevStart, end: prevEnd, ...money }),
+            getBills({ start, end, ...money }),
 
             // Payment health: only orders that actually have a bill and aren't cancelled
             Order.aggregate([
@@ -306,16 +147,9 @@ export const getAdminDashboard = async (req, res) => {
                 .select('orderId name city status serviceType total paymentStatus createdAt updatedAt assignedMechanics')
                 .lean(),
 
-            Order.aggregate([
-                { $match: periodMatch },
-                {
-                    $group: {
-                        _id: { $dateToString: { format: BUCKET_FORMAT[granularity], date: '$createdAt', timezone: TZ } },
-                        revenue: { $sum: COLLECTED_EXPR },
-                        orders: { $sum: 1 },
-                    },
-                },
-            ]),
+            // When work comes in (chart and busy-hours grid)
+            Order.find(periodMatch).select('createdAt').lean(),
+            ManualInvoice.find({ ...invoiceScope, createdAt: { $gte: start, $lt: end }, status: { $in: ISSUED_INVOICE_STATUSES } }).select('createdAt').lean(),
 
             Order.aggregate([
                 { $match: periodMatch },
@@ -396,8 +230,44 @@ export const getAdminDashboard = async (req, res) => {
             unpaidAmount: inv.unpaid?.amount || 0,
         };
 
-        const periodRevenue = revenueAgg[0]?.total || 0;
-        const prevRevenue = prevRevenueAgg[0]?.total || 0;
+        // ── Revenue: bookings + manual invoices, see services/revenueService.js ──
+        const received = totals(receipts);
+        const before = totals(prevReceipts);
+        const receiptCount = received.ordersCount + received.manualCount;
+        const revenue = {
+            ...received,
+            change: pctChange(received.total, before.total),
+            ordersChange: pctChange(received.orders, before.orders),
+            manualChange: pctChange(received.manual, before.manual),
+            previous: before,
+            bills: { orders: bills.orders, manual: bills.manual },
+        };
+
+        const keys = bucketKeys(start, end, granularity);
+        const perBucket = (docs) => {
+            const count = {};
+            for (const d of docs) { const k = bucketKeyIST(d.createdAt, granularity); count[k] = (count[k] || 0) + 1; }
+            return count;
+        };
+        const ordersIn = perBucket(bookedOrders);
+        const invoicesIn = perBucket(bookedInvoices);
+        const points = receiptsByBucket(receipts, keys, granularity).map((p) => ({
+            key: p.key,
+            revenue: p.total,            // read by app versions already installed
+            orders: ordersIn[p.key] || 0,
+            invoices: invoicesIn[p.key] || 0,
+            fromOrders: p.orders,
+            fromManual: p.manual,
+        }));
+
+        // busy[weekday Mon..Sun][3-hour block of the day], IST
+        const busy = Array.from({ length: 7 }, () => Array.from({ length: 8 }, () => ({ orders: 0, manual: 0 })));
+        const markBusy = (docs, kind) => docs.forEach(({ createdAt }) => {
+            const ist = new Date(createdAt.getTime() + 5.5 * 60 * 60 * 1000);
+            busy[(ist.getUTCDay() + 6) % 7][Math.floor(ist.getUTCHours() / 3)][kind] += 1;
+        });
+        markBusy(bookedOrders, 'orders');
+        markBusy(bookedInvoices, 'manual');
 
         res.json({
             success: true,
@@ -406,13 +276,13 @@ export const getAdminDashboard = async (req, res) => {
             filters: { city: city || null, serviceType: serviceType || null, mechanicId: mechanicId || null },
             data: {
                 kpi: {
-                    periodRevenue,
-                    revenueChange: pctChange(periodRevenue, prevRevenue),
+                    periodRevenue: received.total,
+                    revenueChange: revenue.change,
                     periodOrders,
                     ordersChange: pctChange(periodOrders, prevOrders),
                     totalOrders: allTimeOrders,
                     outstandingAmount,
-                    avgOrderValue: payments.paid ? Math.round(periodRevenue / payments.paid) : 0,
+                    avgOrderValue: receiptCount ? round2(received.total / receiptCount) : 0,
                     totalUsers,
                     newUsers,
                     totalMechanics,
@@ -429,8 +299,12 @@ export const getAdminDashboard = async (req, res) => {
                 },
                 revenueChart: {
                     granularity,
-                    points: fillBuckets(chartAgg, start, end, granularity),
+                    points,
                 },
+                revenue,
+                breakdown: breakdowns(receipts),
+                busy,
+                recentPayments: receipts.slice(0, 10).map(publicReceipt),
                 topServices,
                 recentOrders,
             },

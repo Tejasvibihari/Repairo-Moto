@@ -25,6 +25,13 @@ const manualInvoiceSchema = new mongoose.Schema(
             index: true,
         },
 
+        // Where the bill was made and by whom. Set by the server; empty on older invoices.
+        channel: { type: String, enum: ['staff_app', 'staff_web'], default: undefined },
+        createdBy: {
+            id: { type: mongoose.Schema.Types.ObjectId, default: undefined },
+            name: { type: String, trim: true, default: undefined },
+        },
+
         // ─── Customer Details ─────────────────────────────────────────────────
         customerDetails: {
             name: { type: String, trim: true },

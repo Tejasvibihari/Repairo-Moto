@@ -1,5 +1,6 @@
 import { processReferralCredit } from '../Utils/referral.js';
 import { can } from '../services/roleService.js';
+import { clientOf } from '../Utils/channel.js';
 import Order from "../Models/orderModel.js";
 import Employee from "../Models/employeeModel.js";
 import Vendor from '../Models/vendorModel.js';
@@ -343,6 +344,7 @@ export const createManualOrder = async (req, res) => {
 
         const orderData = {
             orderId, name, contactNo,
+            channel: `staff_${clientOf(req)}`,
             email: email || '',
             city: city.toUpperCase(),
             address: address || '',
@@ -451,6 +453,7 @@ export const userOrder = async (req, res) => {
 
         const orderPayload = {
             orderId, userId, name, contactNo,
+            channel: `customer_${clientOf(req)}`,
             email: email || user.email,
             city: city.toUpperCase(),
             address,
