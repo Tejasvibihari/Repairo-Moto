@@ -21,7 +21,6 @@ export default function BrandCard({ brands }) {
         try {
             setIsLoading(true)
             const response = await axiosClient.delete(`/api/admin/brands/delete/${brandId}/models/${modelId}`)
-            console.log(response)
             setSnackBarMessage(response.data.message); // Set the message to display in the Snackbar
             setSnackBarSeverity('success'); // Set severity to success
             setSnackBarOpen(true);
@@ -39,7 +38,6 @@ export default function BrandCard({ brands }) {
         try {
             setIsLoading(true)
             const response = await axiosClient.delete(`/api/admin/brands/delete/${brandId}`)
-            console.log(response)
             setSnackBarMessage(response.data.message); // Set the message to display in the Snackbar
             setSnackBarSeverity('success'); // Set severity to success
             setSnackBarOpen(true);

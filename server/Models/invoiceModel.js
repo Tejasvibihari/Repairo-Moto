@@ -72,6 +72,7 @@ const invoiceSchema = new mongoose.Schema({
             quantity: { type: Number, min: 1 },
             price: { type: Number, min: 0 },
             discountPrice: { type: Number, default: 0, min: 0 },
+            discountType: { type: String },
             effectivePrice: { type: Number, default: 0, min: 0 },
         },
     ],

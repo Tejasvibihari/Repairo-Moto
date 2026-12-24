@@ -14,7 +14,9 @@ import axiosClient from '../service/axiosClient';
 import AlertSnackBar from './ui/AlertSnackBar';
 import CircularLoading from './ui/CircularLoading';
 import { useDispatch } from 'react-redux';
-import { setEmployee } from '../app/slice/employeeSlice';
+import { setEmployee, updateEmployee } from '../app/slice/employeeSlice';
+import { errorMessage } from '../utils/errorMessage';
+import { photoUrl } from '../utils/photo';
 import { Link } from 'react-router-dom';
 
 export default function EmployeeCard({ id, firstName, lastName, position, phone, email, profileImage, address, city, state, pinCode, referralCode, aadhar, dl }) {
@@ -44,10 +46,8 @@ export default function EmployeeCard({ id, firstName, lastName, position, phone,
 
     const handleDelete = async (id) => {
         try {
-            console.log(id)
             setLoading(true);
             const response = await axiosClient.delete(`/api/admin/employee/deleteemployee/${id}`);
-            console.log(response.data.employees);
             setSnackBarMessage(response.data.message);
             setSnackBarSeverity('success');
             setSnackBarOpen(true);
@@ -55,9 +55,11 @@ export default function EmployeeCard({ id, firstName, lastName, position, phone,
             handleDeleteClose()
             dispatch(setEmployee(response.data.employees));
         } catch (error) {
-            console.log(error);
-            setSnackBarMessage(error.message);
+            setSnackBarMessage(errorMessage(error, 'The employee could not be deleted.'));
             setSnackBarSeverity('error');
+            setSnackBarOpen(true);
+            setLoading(false);
+            handleDeleteClose();
         }
     }
 
@@ -83,7 +85,7 @@ export default function EmployeeCard({ id, firstName, lastName, position, phone,
                     <Link to={`/employee-detail/${id}`} className='flex justify-center mb-4'>
                         <div className='relative'>
                             <img
-                                src={`${import.meta.env.VITE_API_URL}${profileImage}`}
+                                src={photoUrl(profileImage)}
                                 alt={`${firstName} ${lastName}`}
                                 className='w-28 h-28 rounded-full object-cover border-4 border-primary shadow-md'
                             />
@@ -98,7 +100,7 @@ export default function EmployeeCard({ id, firstName, lastName, position, phone,
                         <h3 className='text-xl font-bold text-primary'>
                             {firstName} {lastName}
                         </h3>
-                        <span className='inline-block bg-purple-100 text-primary px-3 py-1 rounded-full text-sm font-medium mt-1'>
+                        <span className='inline-block bg-amber-100 text-primary px-3 py-1 rounded-full text-sm font-medium mt-1'>
                             {position?.toUpperCase()}
                         </span>
                     </div>
@@ -127,7 +129,7 @@ export default function EmployeeCard({ id, firstName, lastName, position, phone,
                             <IdCard size={14} className='text-primary' /> Aadhar: {aadhar}
                         </div>
                         <div className='flex items-center gap-2'>
-                            <UserCheck size={14} className='text-primary' /> DL: {dl}
+                            <UserCheck size={14} className='text-primary' /> DL: {dl || '—'}
                         </div>
                     </div>
 
@@ -153,19 +155,7 @@ export default function EmployeeCard({ id, firstName, lastName, position, phone,
             <Dialog
                 open={open}
                 onClose={handleClose}
-                slotProps={{
-                    paper: {
-                        component: 'form',
-                        onSubmit: (event) => {
-                            event.preventDefault();
-                            const formData = new FormData(event.currentTarget);
-                            const formJson = Object.fromEntries(formData.entries());
-                            const email = formJson.email;
-                            console.log(email);
-                            handleClose();
-                        },
-                    },
-                }}
+                maxWidth="lg"
             >
                 <DialogContent>
                     <EditEmployeeForm
@@ -184,6 +174,13 @@ export default function EmployeeCard({ id, firstName, lastName, position, phone,
                             dl: dl,
                             profileImage: profileImage
                         }}
+                        onSuccess={(data) => {
+                            dispatch(updateEmployee(data.employee));
+                            handleClose();
+                            setSnackBarMessage(data.message);
+                            setSnackBarSeverity('success');
+                            setSnackBarOpen(true);
+                        }}
                     />
                 </DialogContent>
                 <DialogActions>
@@ -201,7 +198,7 @@ export default function EmployeeCard({ id, firstName, lastName, position, phone,
 
                 <DialogContent>
                     <DialogContentText id="alert-dialog-description">
-                        Are you Sure Want to Delete Employee
+                        Delete {firstName} {lastName}? They will no longer be able to sign in. Their orders stay.
                     </DialogContentText>
                 </DialogContent>
                 <DialogActions>

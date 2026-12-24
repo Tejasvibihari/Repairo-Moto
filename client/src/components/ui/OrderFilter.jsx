@@ -44,10 +44,10 @@ const OrderFilter = ({ initialFilters, onApply, onClear }) => {
             {/* Header */}
             <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center">
-                    <Filter className="text-blue-600 mr-2" size={20} />
+                    <Filter className="text-amber-600 mr-2" size={20} />
                     <h2 className="text-lg font-medium">Filter Orders</h2>
                     {activeFiltersCount > 0 && (
-                        <span className="ml-2 bg-blue-100 text-blue-800 text-xs font-semibold px-2.5 py-0.5 rounded-full">
+                        <span className="ml-2 bg-amber-100 text-amber-800 text-xs font-semibold px-2.5 py-0.5 rounded-full">
                             {activeFiltersCount} active
                         </span>
                     )}
@@ -63,7 +63,7 @@ const OrderFilter = ({ initialFilters, onApply, onClear }) => {
                     )}
                     <button
                         onClick={toggleExpand}
-                        className="flex items-center text-blue-600 hover:text-blue-800"
+                        className="flex items-center text-amber-600 hover:text-amber-800"
                     >
                         {isExpanded ? (
                             <>
@@ -91,7 +91,7 @@ const OrderFilter = ({ initialFilters, onApply, onClear }) => {
                         value={filters.q}
                         onChange={(e) => handleInputChange('q', e.target.value)}
                         placeholder="Search by Order ID, Name, Email, or Mobile..."
-                        className="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg block w-full pl-10 p-2.5 focus:ring-blue-500 focus:border-blue-500"
+                        className="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg block w-full pl-10 p-2.5 focus:ring-amber-500 focus:border-amber-500"
                     />
                     {filters.q && (
                         <button
@@ -214,7 +214,7 @@ const OrderFilter = ({ initialFilters, onApply, onClear }) => {
             <div className="flex justify-end gap-3 mt-2">
                 <button
                     onClick={handleApply}
-                    className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-2"
+                    className="px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-colors flex items-center gap-2"
                 >
                     <Search size={16} />
                     Apply Filters

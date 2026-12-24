@@ -25,8 +25,7 @@ export default function EmployeeDashboard() {
             setLoading(true);
             try {
                 if (employee.position === "mechanic" || employee.position === "delivery") {
-                    const response = await axiosClient.get(`/api/admin/order/by-position?position=${employee.position}&employeeId=${employee._id}`)
-                    console.log(response.data)
+                    const response = await axiosClient.get(`/api/admin/order/by-position?position=${employee.position}&employeeId=${employee._id}`)
                     setFetchOrder(response.data);
                     setLoading(false);
                 }
@@ -40,8 +39,10 @@ export default function EmployeeDashboard() {
     }, []);
     useEffect(() => {
         setInProgressOrders(fetchOrder.filter(order => order.status === "In Progress"));
-        setCompletedOrders(fetchOrder.filter(order => order.status === "Invoice Generated"));
-        setTodayCompletedOrders(fetchOrder.filter(order => order.status === "Invoice Generated" && new Date(order.invoiceDate).toDateString() === new Date().toDateString()))
+        const done = fetchOrder.filter((order) => ['Work Completed', 'Invoice Generated', 'Completed'].includes(order.status));
+        const today = new Date().toDateString();
+        setCompletedOrders(done);
+        setTodayCompletedOrders(done.filter((order) => new Date(order.workCompletedAt || order.invoiceDate || order.updatedAt).toDateString() === today));
     }, [fetchOrder])
     // The first dashboard the role has access to; everyone else gets the general staff home.
     if (can('dashboard.view')) return <Dashboard />;
@@ -64,7 +65,6 @@ export default function EmployeeDashboard() {
                         <div className='md:col-span-1'>
                             <BikeRepairCard
                                 completedOrders={todayCompletedOrders.length}
-                                totalOrders={25}
                                 date={new Date()}
                             />
                         </div>
@@ -75,7 +75,6 @@ export default function EmployeeDashboard() {
                             count={fetchOrder.length}
                             icon="bag"
                             color="amber"
-                            trend="+14% from last month"
                             className="w-full"
                         />
                         <OrderStatusCard
@@ -83,7 +82,6 @@ export default function EmployeeDashboard() {
                             count={inProgressOrders.length}
                             icon="clock"
                             color="purple"
-                            trend="+5% from last month"
                             className="w-full"
                         />
 
@@ -92,7 +90,6 @@ export default function EmployeeDashboard() {
                             count={completedOrders.length}
                             icon="check-circle"
                             color="green"
-                            trend="+10% from last month"
                             className="w-full"
                         />
                     </div>

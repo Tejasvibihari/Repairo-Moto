@@ -2,7 +2,7 @@ import { Component, Suspense, lazy, useCallback, useEffect, useRef, useState } f
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useGSAP } from '@gsap/react';
-import { ArrowDown, Layers, Pause, Play, Star } from 'lucide-react';
+import { ArrowDown, Layers, Pause, Play } from 'lucide-react';
 import { PART_INFO, PLAY_STORE_URL, STROKES } from './engineContent';
 import { SHOTS, createRig } from './rig';
 import './engine.css';
@@ -294,10 +294,6 @@ export default function EngineJourney() {
                         </svg>
                         Get it on Google Play
                     </a>
-                    <p className="ej-rating">
-                        <span aria-hidden="true">{[0, 1, 2, 3, 4].map((i) => <Star key={i} size={15} fill="currentColor" />)}</span>
-                        4.8/5 from 2,000+ happy customers
-                    </p>
                     <p className="ej-cue"><ArrowDown size={18} aria-hidden="true" /> Scroll to go inside the engine</p>
                 </div>
 

@@ -1,3 +1,4 @@
+import { photoUrl } from '../../utils/photo';
 import { useState } from 'react';
 import { Phone, Mail, MapPin, Star, Building, FileText } from 'lucide-react';
 
@@ -18,7 +19,7 @@ export default function VendorProfileCard({ vendor }) {
                 <div className="flex flex-col items-center p-6 md:w-1/3">
                     <div className="relative">
                         <img
-                            src={`${import.meta.env.VITE_API_URL}${vendor.profileImage}`}
+                            src={photoUrl(vendor.profileImage)}
                             alt={`${vendor.firstName} ${vendor.lastName}`}
                             className="w-32 h-32 object-cover rounded-full border-4 border-white shadow-md"
                         />

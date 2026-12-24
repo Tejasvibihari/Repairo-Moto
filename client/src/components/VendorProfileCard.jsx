@@ -11,7 +11,9 @@ import axiosClient from '../service/axiosClient';
 import AlertSnackBar from './ui/AlertSnackBar';
 import CircularLoading from './ui/CircularLoading';
 import { useDispatch } from 'react-redux';
-import { setVendor } from '../app/slice/vendorSlice';
+import { setVendor, updateVendor } from '../app/slice/vendorSlice';
+import { errorMessage } from '../utils/errorMessage';
+import { photoUrl } from '../utils/photo';
 import Slide from '@mui/material/Slide';
 import EditVendorForm from './EditVendorForm';
 
@@ -57,16 +59,14 @@ export default function VendorProfileCard({ vendor }) {
         setLoading(true);
         try {
             const response = await axiosClient.delete(`/api/vendor/deletevendor/${id}`);
-            console.log(response)
             dispatch(setVendor(response.data.vendors));
             setSnackBarMessage(response.data.message);
             setSnackBarSeverity("success")
             setSnackBarOpen(true)
             setLoading(false);
         } catch (error) {
-            console.error(error);
-            setSnackBarMessage(error.message);
-            setSnackBarSeverity("success")
+            setSnackBarMessage(errorMessage(error, 'The vendor could not be deleted.'));
+            setSnackBarSeverity("error")
             setSnackBarOpen(true)
             setLoading(false);
             handleDeleteClose()
@@ -89,7 +89,7 @@ export default function VendorProfileCard({ vendor }) {
                     <div className='flex flex-col md:flex-row items-center md:items-start gap-6 mb-6'>
                         <div className='relative'>
                             <img
-                                src={`${import.meta.env.VITE_API_URL}${vendor.profileImage}`}
+                                src={photoUrl(vendor.profileImage)}
                                 className='w-48 h-48 object-cover rounded-lg shadow-md border-2 border-primary'
                                 alt={vendor.businessName}
                             />
@@ -174,7 +174,7 @@ export default function VendorProfileCard({ vendor }) {
                     <Heading heading={"Delete"} />
                     <DialogContent>
                         <DialogContentText id="alert-dialog-description">
-                            Are You Sure You Want TO Delete This Vendor
+                            Delete {vendor.businessName}? They will no longer be able to sign in.
                         </DialogContentText>
                     </DialogContent>
                     <DialogActions>
@@ -204,7 +204,16 @@ export default function VendorProfileCard({ vendor }) {
             >
                 <div className='p-4'>
                     <DialogContent>
-                        <EditVendorForm initialData={vendor} />
+                        <EditVendorForm
+                            initialData={vendor}
+                            onSuccess={(data) => {
+                                dispatch(updateVendor(data.vendor));
+                                handleEditClose();
+                                setSnackBarMessage(data.message);
+                                setSnackBarSeverity('success');
+                                setSnackBarOpen(true);
+                            }}
+                        />
                     </DialogContent>
                 </div>
             </Dialog>

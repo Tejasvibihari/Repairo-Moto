@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Wrench, Warehouse, Bike } from 'lucide-react';
@@ -56,14 +57,14 @@ export default function Feature() {
                             <div className="mb-4">{service.icon}</div>
                             <h3 className="text-xl font-semibold mb-2">{service.title}</h3>
                             <p className="text-gray-600 text-sm mb-4">{service.description}</p>
-                            <a
-                                href="#"
+                            <Link
+                                to="/services"
                                 className="text-sm text-black font-medium inline-flex items-center hover:underline group"
                                 aria-label={`Read more about ${service.title}`}
                             >
                                 READ MORE
                                 <span className="ml-1 group-hover:translate-x-1 transition-transform">→</span>
-                            </a>
+                            </Link>
                         </div>
                         <img
                             src={service.image}

@@ -5,6 +5,7 @@ import { UserPen, User, Mail, Phone, MapPin, CreditCard, FileText, Briefcase, Ca
 import axiosClient from '../service/axiosClient';
 import AlertSnackBar from './ui/AlertSnackBar';
 import CircularLoading from './ui/CircularLoading';
+import { errorMessage } from '../utils/errorMessage';
 
 export default function EditEmployeeForm({ initialData, onSuccess }) {
     const [formData, setFormData] = useState({
@@ -44,13 +45,12 @@ export default function EditEmployeeForm({ initialData, onSuccess }) {
 
     const handleSubmit = async (e) => {
         e.preventDefault(); // Prevent the default form submission behavior
-        console.log("Form submitted"); // Debugging log
 
         setLoading(true);
 
         const data = new FormData();
         Object.keys(formData).forEach((key) => {
-            data.append(key, formData[key]);
+            if (formData[key] !== null) data.append(key, formData[key]);
         });
 
         try {
@@ -60,7 +60,6 @@ export default function EditEmployeeForm({ initialData, onSuccess }) {
                 },
             });
 
-            console.log('Employee updated successfully:', response);
             setSnackBarMessage(response.data.message);
             setSnackBarSeverity('success');
             setSnackBarOpen(true);
@@ -69,7 +68,9 @@ export default function EditEmployeeForm({ initialData, onSuccess }) {
                 onSuccess(response.data); // Callback to refresh the UI or show a success message
             }
         } catch (error) {
-            console.error('Error updating employee:', error);
+            setSnackBarMessage(errorMessage(error, 'The employee could not be updated.'));
+            setSnackBarSeverity('error');
+            setSnackBarOpen(true);
         } finally {
             setLoading(false);
         }
@@ -97,11 +98,11 @@ export default function EditEmployeeForm({ initialData, onSuccess }) {
                 <p className="text-gray-600 mt-2">Update employee information and profile details</p>
             </div>
 
-            <form className="bg-white shadow-xl rounded-2xl border border-gray-100 overflow-hidden">
+            <form onSubmit={handleSubmit} className="bg-white shadow-xl rounded-2xl border border-gray-100 overflow-hidden">
                 {/* Personal Information Section */}
-                <div className="bg-gradient-to-r from-blue-50 to-indigo-50 px-6 py-4 border-b border-gray-200">
+                <div className="bg-gradient-to-r from-amber-50 to-amber-50 px-6 py-4 border-b border-gray-200">
                     <div className="flex items-center">
-                        <User className="h-5 w-5 text-blue-600 mr-2" />
+                        <User className="h-5 w-5 text-amber-600 mr-2" />
                         <h3 className="text-lg font-semibold text-gray-800">Personal Information</h3>
                     </div>
                 </div>
@@ -118,7 +119,7 @@ export default function EditEmployeeForm({ initialData, onSuccess }) {
                                 name="firstName"
                                 value={formData.firstName}
                                 onChange={handleChange}
-                                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all duration-200 outline-none"
+                                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition-all duration-200 outline-none"
                                 required
                                 placeholder="Enter first name"
                             />
@@ -134,7 +135,7 @@ export default function EditEmployeeForm({ initialData, onSuccess }) {
                                 name="lastName"
                                 value={formData.lastName}
                                 onChange={handleChange}
-                                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all duration-200 outline-none"
+                                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition-all duration-200 outline-none"
                                 required
                                 placeholder="Enter last name"
                             />
@@ -150,7 +151,7 @@ export default function EditEmployeeForm({ initialData, onSuccess }) {
                                 name="phone"
                                 value={formData.phone}
                                 onChange={handleChange}
-                                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all duration-200 outline-none"
+                                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition-all duration-200 outline-none"
                                 required
                                 placeholder="Enter phone number"
                             />
@@ -166,7 +167,7 @@ export default function EditEmployeeForm({ initialData, onSuccess }) {
                                 name="email"
                                 value={formData.email}
                                 onChange={handleChange}
-                                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all duration-200 outline-none"
+                                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition-all duration-200 outline-none"
                                 required
                                 placeholder="Enter email address"
                             />
@@ -181,7 +182,7 @@ export default function EditEmployeeForm({ initialData, onSuccess }) {
                                 name="position"
                                 value={formData.position}
                                 onChange={handleChange}
-                                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all duration-200 outline-none bg-white"
+                                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition-all duration-200 outline-none bg-white"
                                 required
                             >
                                 <RoleOptions current={initialData?.position} />
@@ -198,7 +199,7 @@ export default function EditEmployeeForm({ initialData, onSuccess }) {
                                     type="file"
                                     name="profileImage"
                                     onChange={handleFileChange}
-                                    className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all duration-200 outline-none file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                                    className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition-all duration-200 outline-none file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-amber-50 file:text-amber-700 hover:file:bg-amber-100"
                                     accept="image/*"
                                 />
                             </div>
@@ -243,7 +244,7 @@ export default function EditEmployeeForm({ initialData, onSuccess }) {
                                 value={formData.dl}
                                 onChange={handleChange}
                                 className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-green-500 focus:ring-2 focus:ring-green-200 transition-all duration-200 outline-none"
-                                required
+                                required={['mechanic', 'delivery'].includes(formData.position)}
                                 placeholder="Enter driving license number"
                             />
                         </div>
@@ -251,9 +252,9 @@ export default function EditEmployeeForm({ initialData, onSuccess }) {
                 </div>
 
                 {/* Address Section */}
-                <div className="bg-gradient-to-r from-purple-50 to-pink-50 px-6 py-4 border-b border-gray-200">
+                <div className="bg-gradient-to-r from-amber-50 to-pink-50 px-6 py-4 border-b border-gray-200">
                     <div className="flex items-center">
-                        <MapPin className="h-5 w-5 text-purple-600 mr-2" />
+                        <MapPin className="h-5 w-5 text-amber-600 mr-2" />
                         <h3 className="text-lg font-semibold text-gray-800">Address Information</h3>
                     </div>
                 </div>
@@ -270,7 +271,7 @@ export default function EditEmployeeForm({ initialData, onSuccess }) {
                                 name="address"
                                 value={formData.address}
                                 onChange={handleChange}
-                                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-200 transition-all duration-200 outline-none"
+                                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition-all duration-200 outline-none"
                                 required
                                 placeholder="Enter street address"
                             />
@@ -286,7 +287,7 @@ export default function EditEmployeeForm({ initialData, onSuccess }) {
                                 name="city"
                                 value={formData.city}
                                 onChange={handleChange}
-                                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-200 transition-all duration-200 outline-none"
+                                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition-all duration-200 outline-none"
                                 required
                                 placeholder="Enter city"
                             />
@@ -302,7 +303,7 @@ export default function EditEmployeeForm({ initialData, onSuccess }) {
                                 name="state"
                                 value={formData.state}
                                 onChange={handleChange}
-                                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-200 transition-all duration-200 outline-none"
+                                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition-all duration-200 outline-none"
                                 required
                                 placeholder="Enter state"
                             />
@@ -318,7 +319,7 @@ export default function EditEmployeeForm({ initialData, onSuccess }) {
                                 name="pinCode"
                                 value={formData.pinCode}
                                 onChange={handleChange}
-                                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-200 transition-all duration-200 outline-none"
+                                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-amber-500 focus:ring-2 focus:ring-amber-200 transition-all duration-200 outline-none"
                                 required
                                 placeholder="Enter PIN code"
                             />
@@ -331,9 +332,8 @@ export default function EditEmployeeForm({ initialData, onSuccess }) {
                     <div className="flex justify-end">
                         <button
                             type="submit"
-                            className="inline-flex items-center px-8 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold rounded-lg shadow-lg hover:from-blue-700 hover:to-indigo-700 hover:shadow-xl transform hover:-translate-y-0.5 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none disabled:hover:shadow-lg"
+                            className="inline-flex items-center px-8 py-3 bg-gradient-to-r from-amber-600 to-amber-600 text-white font-semibold rounded-lg shadow-lg hover:from-amber-700 hover:to-amber-700 hover:shadow-xl transform hover:-translate-y-0.5 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none disabled:hover:shadow-lg"
                             disabled={loading}
-                            onClick={handleSubmit}
                         >
                             {loading ? (
                                 <CircularLoading />

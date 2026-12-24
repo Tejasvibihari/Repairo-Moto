@@ -4,6 +4,41 @@ import Order from '../Models/orderModel.js';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+const IST_MS = 5.5 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A date without a time ("2026-12-31") reaches us as midnight in India (staff app) or midnight UTC
+ * (website). Both mean that whole day in India, so the coupon starts at 00:00 and ends at 23:59:59.
+ */
+const wholeDay = (value) => {
+    const t = new Date(value).getTime();
+    if (Number.isNaN(t)) return null;
+    const isDate = t % DAY_MS === 0 || (t + IST_MS) % DAY_MS === 0;
+    if (!isDate) return { start: t, end: t };
+    const start = Math.floor((t + IST_MS) / DAY_MS) * DAY_MS - IST_MS;
+    return { start, end: start + DAY_MS - 1 };
+};
+const lastMoment = (value) => (value ? new Date(wholeDay(value)?.end ?? NaN) : null);
+
+const SERVICE_TYPES = { scheduled: ['Schedule Repair'], emergency: ['Emergency Repair'], all: [] };
+
+/** Staff app versions already installed send other names for the same limits. */
+const readLimits = (b) => ({
+    usageLimitTotal: b.usageLimitTotal !== undefined ? b.usageLimitTotal : b.usageLimit,
+    usageLimitPerUser: b.usageLimitPerUser !== undefined ? b.usageLimitPerUser : b.perUserLimit,
+    applicableServiceTypes: b.applicableServiceTypes !== undefined ? b.applicableServiceTypes : SERVICE_TYPES[b.serviceType],
+});
+
+const couponError = ({ discountType, discountValue, validFrom, validUntil }) => {
+    if (!(Number(discountValue) > 0)) return 'The discount must be more than 0.';
+    if (discountType === 'percentage' && Number(discountValue) > 100) return 'Percentage discount cannot exceed 100.';
+    if (validFrom && !wholeDay(validFrom)) return 'The start date is not valid.';
+    if (validUntil && !wholeDay(validUntil)) return 'The end date is not valid.';
+    if (validFrom && validUntil && wholeDay(validUntil).end < wholeDay(validFrom).start) return 'The end date is before the start date.';
+    return null;
+};
+
 /**
  * Compute the discount amount a coupon grants against a given order amount.
  * Always clamps to [0, orderAmount] so a coupon can never make a total negative.
@@ -42,10 +77,10 @@ export const validateCoupon = (coupon, { orderAmount = null, userId = null, serv
     }
 
     const now = new Date();
-    if (coupon.validFrom && now < new Date(coupon.validFrom)) {
+    if (coupon.validFrom && now < wholeDay(coupon.validFrom).start) {
         return { valid: false, message: 'This coupon is not active yet.' };
     }
-    if (coupon.validUntil && now > new Date(coupon.validUntil)) {
+    if (coupon.validUntil && now > lastMoment(coupon.validUntil)) {
         return { valid: false, message: 'This coupon has expired.' };
     }
 
@@ -93,6 +128,11 @@ const serializeCoupon = (coupon) => ({
     usageLimitPerUser: coupon.usageLimitPerUser,
     usedCount: coupon.usedCount,
     applicableServiceTypes: coupon.applicableServiceTypes,
+    // names read by staff app versions already installed
+    usageLimit: coupon.usageLimitTotal,
+    perUserLimit: coupon.usageLimitPerUser,
+    serviceType: coupon.applicableServiceTypes?.length === 1
+        ? (coupon.applicableServiceTypes[0] === 'Emergency Repair' ? 'emergency' : 'scheduled') : 'all',
     validFrom: coupon.validFrom,
     validUntil: coupon.validUntil,
     isActive: coupon.isActive,
@@ -106,9 +146,9 @@ export const createCoupon = async (req, res) => {
     try {
         const {
             code, description, discountType, discountValue, maxDiscountAmount,
-            minOrderAmount, usageLimitTotal, usageLimitPerUser,
-            applicableServiceTypes, validFrom, validUntil, isActive,
+            minOrderAmount, validFrom, validUntil, isActive,
         } = req.body;
+        const { usageLimitTotal, usageLimitPerUser, applicableServiceTypes } = readLimits(req.body);
 
         if (!code || !discountType || discountValue == null) {
             return res.status(400).json({
@@ -124,12 +164,8 @@ export const createCoupon = async (req, res) => {
             });
         }
 
-        if (discountType === 'percentage' && Number(discountValue) > 100) {
-            return res.status(400).json({
-                success: false,
-                message: 'Percentage discount cannot exceed 100.',
-            });
-        }
+        const problem = couponError(req.body);
+        if (problem) return res.status(400).json({ success: false, message: problem });
 
         const existing = await Coupon.findOne({ code: code.trim().toUpperCase() });
         if (existing) {
@@ -147,7 +183,7 @@ export const createCoupon = async (req, res) => {
             usageLimitPerUser: usageLimitPerUser != null ? Number(usageLimitPerUser) : 1,
             applicableServiceTypes: applicableServiceTypes || [],
             validFrom: validFrom ? new Date(validFrom) : new Date(),
-            validUntil: validUntil ? new Date(validUntil) : null,
+            validUntil: lastMoment(validUntil),
             isActive: isActive ?? true,
             createdBy: req.user
                 ? { id: req.user._id, model: req.user.model || 'Admin', name: req.user.leadBy || req.user.email }
@@ -176,7 +212,7 @@ export const getAllCoupons = async (req, res) => {
 
         const filter = {};
         if (isActive !== undefined) filter.isActive = isActive === 'true';
-        if (search) filter.code = { $regex: search.trim(), $options: 'i' };
+        if (search) filter.code = { $regex: search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
 
         const [sortField, sortDir] = sort.split(':');
         const sortObj = { [sortField || 'createdAt']: sortDir === 'asc' ? 1 : -1 };
@@ -195,7 +231,7 @@ export const getAllCoupons = async (req, res) => {
 
         return res.status(200).json({
             success: true,
-            coupons,
+            coupons: coupons.map((c) => ({ ...c, ...serializeCoupon(c) })),
             pagination: {
                 total,
                 page: pageNum,
@@ -221,7 +257,7 @@ export const getCouponById = async (req, res) => {
         if (!coupon) {
             return res.status(404).json({ success: false, message: 'Coupon not found.' });
         }
-        return res.status(200).json({ success: true, coupon });
+        return res.status(200).json({ success: true, coupon: { ...coupon.toObject(), ...serializeCoupon(coupon) } });
     } catch (error) {
         console.error('Error fetching coupon:', error);
         return res.status(500).json({ success: false, message: 'Server error while fetching coupon.' });
@@ -244,9 +280,9 @@ export const updateCoupon = async (req, res) => {
 
         const {
             code, description, discountType, discountValue, maxDiscountAmount,
-            minOrderAmount, usageLimitTotal, usageLimitPerUser,
-            applicableServiceTypes, validFrom, validUntil, isActive,
+            minOrderAmount, validFrom, validUntil, isActive,
         } = req.body;
+        const { usageLimitTotal, usageLimitPerUser, applicableServiceTypes } = readLimits(req.body);
 
         if (discountType && !['percentage', 'flat'].includes(discountType)) {
             return res.status(400).json({
@@ -272,12 +308,11 @@ export const updateCoupon = async (req, res) => {
         if (usageLimitPerUser !== undefined) coupon.usageLimitPerUser = usageLimitPerUser === null ? null : Number(usageLimitPerUser);
         if (applicableServiceTypes !== undefined) coupon.applicableServiceTypes = applicableServiceTypes;
         if (validFrom !== undefined) coupon.validFrom = validFrom ? new Date(validFrom) : new Date();
-        if (validUntil !== undefined) coupon.validUntil = validUntil ? new Date(validUntil) : null;
+        if (validUntil !== undefined) coupon.validUntil = lastMoment(validUntil);
         if (isActive !== undefined) coupon.isActive = isActive;
 
-        if (coupon.discountType === 'percentage' && coupon.discountValue > 100) {
-            return res.status(400).json({ success: false, message: 'Percentage discount cannot exceed 100.' });
-        }
+        const problem = couponError(coupon);
+        if (problem) return res.status(400).json({ success: false, message: problem });
 
         await coupon.save();
 
@@ -434,7 +469,7 @@ export const applyCouponToOrder = async (req, res) => {
         if (!order) {
             return res.status(404).json({ success: false, message: 'Order not found.' });
         }
-        if (userId && order.userId && order.userId.toString() !== userId.toString()) {
+        if (String(order.userId) !== String(userId)) {
             return res.status(403).json({ success: false, message: 'You cannot modify this order.' });
         }
         if (['Invoice Generated', 'Completed', 'Cancelled'].includes(order.status)) {
@@ -525,7 +560,7 @@ export const removeCouponFromOrder = async (req, res) => {
         if (!order) {
             return res.status(404).json({ success: false, message: 'Order not found.' });
         }
-        if (userId && order.userId && order.userId.toString() !== userId.toString()) {
+        if (String(order.userId) !== String(userId)) {
             return res.status(403).json({ success: false, message: 'You cannot modify this order.' });
         }
         if (order.coupon?.finalized) {

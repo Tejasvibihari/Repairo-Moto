@@ -1,9 +1,11 @@
+import { photoUrl } from '../utils/photo';
 import React, { useState } from 'react';
 import { Mail, Phone, Search } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import axiosClient from '../service/axiosClient';
 import AlertSnackBar from './ui/AlertSnackBar';
+import { errorMessage } from '../utils/errorMessage';
 
 const AllUsersTable = ({ users, onStatusUpdate }) => {
     const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -36,12 +38,12 @@ const AllUsersTable = ({ users, onStatusUpdate }) => {
             const response = await axiosClient.put(`/api/user/update-status/${selectedUser._id}`, { status: newStatus });
 
             setError(response.data.message);
-            onStatusUpdate(selectedUser._id, newStatus);
+            onStatusUpdate?.(selectedUser._id, newStatus);
             setSnackBarSeverity('success');
             setSnackBarOpen(true);
         } catch (error) {
             console.error('Error updating status:', error);
-            setError(error.messagae);
+            setError(errorMessage(error, 'The status could not be changed.'));
             setSnackBarSeverity('error');
             setSnackBarOpen(true);
         } finally {
@@ -160,9 +162,9 @@ const AllUsersTable = ({ users, onStatusUpdate }) => {
                                         <div className="flex items-center space-x-3">
                                             <div className="flex-shrink-0">
                                                 {user.profileImage ? (
-                                                    <img src={`${import.meta.env.VITE_API_URL}${user.profileImage}`} alt="Profile" className="w-10 h-10 object-cover rounded-full" />
+                                                    <img src={photoUrl(user.profileImage)} alt="Profile" className="w-10 h-10 object-cover rounded-full" />
                                                 ) : (
-                                                    <div className="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
+                                                    <div className="w-10 h-10 bg-gradient-to-r from-amber-500 to-amber-600 rounded-full flex items-center justify-center">
                                                         <span className="text-white font-semibold text-sm">
                                                             {(user.firstName?.[0] || user.email?.[0] || '?').toUpperCase()}{user.lastName?.[0]?.toUpperCase() || ''}
                                                         </span>
@@ -185,7 +187,7 @@ const AllUsersTable = ({ users, onStatusUpdate }) => {
                                         </div>
                                     </td>
                                     <td className="px-6 py-4 capitalize">
-                                        <span className={`px-2 py-1 rounded text-xs font-medium ${user.accountType === 'personal' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'}`}>
+                                        <span className={`px-2 py-1 rounded text-xs font-medium ${user.accountType === 'personal' ? 'bg-amber-100 text-amber-800' : 'bg-amber-100 text-amber-800'}`}>
                                             {(user.accountType || 'N/A').toUpperCase()}
                                         </span>
                                     </td>

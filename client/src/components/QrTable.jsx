@@ -34,6 +34,7 @@ export default function QrTable({ onGenerateQR }) {
 
     return (
         <>
+            <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
             <table className="min-w-full w-full divide-y divide-gray-200 text-sm">
                 <thead className="bg-gray-100">
                     <tr>
@@ -87,6 +88,7 @@ export default function QrTable({ onGenerateQR }) {
                     )}
                 </tbody>
             </table>
+            </div>
         </>
     );
 }

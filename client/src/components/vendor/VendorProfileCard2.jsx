@@ -1,3 +1,4 @@
+import { photoUrl } from '../../utils/photo';
 import { User, MapPin, Phone, Mail, Star, Copy, CheckCheck, Briefcase, FileText, MapPinned } from "lucide-react";
 import { useState } from "react";
 import { useSelector } from "react-redux";
@@ -35,7 +36,7 @@ export default function VendorProfileCard2() {
                 >
                     <div className="relative">
                         <img
-                            src={`${import.meta.env.VITE_API_URL}${vendor.profileImage}`}
+                            src={photoUrl(vendor.profileImage)}
                             alt={`${vendor.firstName} ${vendor.lastName}`}
                             className="h-24 w-24 rounded-full border-4 border-white object-cover"
                         />
@@ -162,7 +163,7 @@ export default function VendorProfileCard2() {
                                     href={vendor.googleLocation}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="text-sm text-blue-500 hover:underline"
+                                    className="text-sm text-amber-500 hover:underline"
                                 >
                                     View on Google Maps
                                 </a>

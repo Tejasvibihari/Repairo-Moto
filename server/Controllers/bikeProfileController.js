@@ -1,10 +1,19 @@
 import BikeProfile from '../Models/bikeProfile.js';
 
+/** The bike's own details from a request; anything else in it (such as another owner) is ignored. */
+const bikeFields = (body = {}) => {
+    const out = {};
+    for (const key of ['brand', 'model', 'bs']) if (typeof body[key] === 'string') out[key] = body[key].trim();
+    if (Number(body.cc) > 0) out.cc = Number(body.cc);
+    return out;
+};
+
 // Create a new bike profile
 export const createBikeProfile = async (req, res) => {
     try {
-        const { brand, model, cc, bs } = req.body;
-        const userId = req.user;
+        const { brand, model, cc, bs } = bikeFields(req.body);
+        const userId = req.user._id;
+        if (!brand || !model || !cc) return res.status(400).json({ message: 'Please enter the brand, model and engine size (cc).' });
 
         const newProfile = new BikeProfile({
             user: userId,
@@ -37,8 +46,8 @@ export const getBikeProfilesByUser = async (req, res) => {
 // Update bike profile by ID
 export const updateBikeProfile = async (req, res) => {
     try {
-        const profileId = req.params.id;
-        const updated = await BikeProfile.findByIdAndUpdate(profileId, req.body, { new: true });
+        // Customers can change only their own bikes
+        const updated = await BikeProfile.findOneAndUpdate({ _id: req.params.id, user: req.user._id }, bikeFields(req.body), { new: true, runValidators: true });
 
         if (!updated) return res.status(404).json({ message: 'Profile not found' });
         res.status(200).json(updated);
@@ -50,8 +59,7 @@ export const updateBikeProfile = async (req, res) => {
 // Delete bike profile by ID
 export const deleteBikeProfile = async (req, res) => {
     try {
-        const profileId = req.params.id;
-        const deleted = await BikeProfile.findByIdAndDelete(profileId);
+        const deleted = await BikeProfile.findOneAndDelete({ _id: req.params.id, user: req.user._id });
 
         if (!deleted) return res.status(404).json({ message: 'Profile not found' });
         res.status(200).json({ message: 'Profile deleted successfully' });

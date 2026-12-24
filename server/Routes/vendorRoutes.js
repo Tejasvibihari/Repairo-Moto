@@ -3,13 +3,13 @@ import { addVendor, deleteVendor, getAllVendor, updateVendorById } from "../Cont
 import { vendorUpload } from "../Middleware/vendorMulter.js";
 import authAdmin from "../Middleware/authAdmin.js";
 import authGeneric from '../Middleware/authGeneric.js';
-import { notCustomer, requirePermission } from '../Middleware/requirePermission.js';
+import { staffOnly, requirePermission } from '../Middleware/requirePermission.js';
 
 
 const router = express.Router();
 
 router.post("/addvendor", authAdmin, requirePermission('vendors.manage'), vendorUpload.single('profileImage'), addVendor);
-router.get("/getallvendor", authGeneric, notCustomer, getAllVendor);
+router.get("/getallvendor", authGeneric, staffOnly, getAllVendor);
 router.delete("/deletevendor/:id", authAdmin, requirePermission('vendors.manage'), deleteVendor);
 router.put("/updatevendor/:id", authAdmin, requirePermission('vendors.manage'), vendorUpload.single('profileImage'), updateVendorById);
 

@@ -67,7 +67,7 @@ const Pagination = ({
                     <select
                         value={itemsPerPage}
                         onChange={handleLimitChange}
-                        className="border border-gray-300 rounded-md text-sm p-1.5 focus:ring-blue-500 focus:border-blue-500"
+                        className="border border-gray-300 rounded-md text-sm p-1.5 focus:ring-amber-500 focus:border-amber-500"
                     >
                         {limitOptions.map(opt => (
                             <option key={opt} value={opt}>{opt}</option>
@@ -93,7 +93,7 @@ const Pagination = ({
                             key={idx}
                             onClick={() => typeof page === 'number' && goToPage(page)}
                             className={`px-3 py-1 rounded-md text-sm ${page === currentPage
-                                    ? 'bg-blue-600 text-white'
+                                    ? 'bg-amber-600 text-white'
                                     : page === '...'
                                         ? 'cursor-default text-gray-500'
                                         : 'border border-gray-300 hover:bg-gray-50'

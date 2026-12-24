@@ -1,3 +1,4 @@
+import { photoUrl } from '../../utils/photo';
 import { User, MapPin, Phone, Mail, Star, Copy, CheckCheck } from "lucide-react";
 import { useState } from "react";
 import { useSelector } from "react-redux";
@@ -33,7 +34,7 @@ export default function EmployeeProfileCard() {
                 >
                     <div className="relative">
                         <img
-                            src={`${import.meta.env.VITE_API_URL}${employee.profileImage}`}
+                            src={photoUrl(employee.profileImage)}
                             alt={`${employee.firstName} ${employee.lastName}`}
                             className="h-24 w-24 rounded-full border-4 border-white object-cover"
                         />

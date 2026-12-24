@@ -1,10 +1,33 @@
 // components/contact/ContactForm.jsx
-import { ChevronDown } from "lucide-react";
 import { motion } from "framer-motion";
 import RevealOnScroll from "../../components/ui/RevealOnScroll";
 import ParallaxImage from "../../components/ui/ParallaxImage";
+import { useState } from "react";
+import axiosClient from "../../service/axiosClient";
+import { errorMessage } from "../../utils/errorMessage";
 
 export default function ContactForm() {
+    const [sending, setSending] = useState(false);
+    const [sent, setSent] = useState(false);
+    const [error, setError] = useState('');
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        setSending(true);
+        setError('');
+        setSent(false);
+        try {
+            await axiosClient.post('/api/contact', Object.fromEntries(new FormData(form)));
+            form.reset();
+            setSent(true);
+        } catch (err) {
+            setError(errorMessage(err, 'Your message could not be sent. Please call us instead.'));
+        } finally {
+            setSending(false);
+        }
+    };
+
     return (
         <section className="max-w-7xl mx-auto px-6 py-16" aria-labelledby="contact-form-title">
             <RevealOnScroll>
@@ -29,8 +52,7 @@ export default function ContactForm() {
 
                         <form
                             className="grid grid-cols-1 md:grid-cols-2 gap-6"
-                            method="POST"
-                            action="/api/contact" // Replace with your backend endpoint
+                            onSubmit={handleSubmit}
                         >
                             <div>
                                 <label htmlFor="name" className="sr-only">Your Name</label>
@@ -50,8 +72,7 @@ export default function ContactForm() {
                                     id="email"
                                     name="email"
                                     type="email"
-                                    placeholder="Email Address"
-                                    required
+                                    placeholder="Email Address (optional)"
                                     className="p-4 rounded bg-gray-100 w-full border border-gray-300 focus:ring-2 focus:ring-primary focus:outline-none"
                                 />
                             </div>
@@ -61,8 +82,12 @@ export default function ContactForm() {
                                 <input
                                     id="phone"
                                     name="phone"
-                                    type="text"
+                                    type="tel"
+                                    inputMode="numeric"
+                                    pattern="(\+?91[\s\-]?)?[6-9][0-9]{4}[\s\-]?[0-9]{5}"
+                                    title="Enter a 10-digit Indian mobile number"
                                     placeholder="Phone Number"
+                                    required
                                     className="p-4 rounded bg-gray-100 w-full border border-gray-300 focus:ring-2 focus:ring-primary focus:outline-none"
                                 />
                             </div>
@@ -84,11 +109,14 @@ export default function ContactForm() {
                             <div className="col-span-1 md:col-span-2">
                                 <button
                                     type="submit"
-                                    className="bg-primary hover:bg-primary-dark text-white font-bold py-4 px-8 rounded mt-4 flex items-center gap-2 uppercase tracking-wider transition-all duration-300 hover:shadow-lg"
-                                    aria-label="Submit Contact Form"
+                                    disabled={sending}
+                                    className="bg-primary hover:bg-primary-dark text-white font-bold py-4 px-8 rounded mt-4 flex items-center gap-2 uppercase tracking-wider transition-all duration-300 hover:shadow-lg disabled:opacity-60"
                                 >
-                                    Appointment Now →
+                                    {sending ? 'Sending…' : 'Send Message →'}
                                 </button>
+                                <p role="status" aria-live="polite" className={`mt-4 font-medium ${error ? 'text-red-600' : 'text-green-700'}`}>
+                                    {error || (sent && 'Thank you. We have received your message and will call you soon.')}
+                                </p>
                             </div>
                         </form>
                     </motion.div>

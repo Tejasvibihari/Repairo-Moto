@@ -1,8 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 let L;
 
 export default function ServiceAreaMap({ marker, radius, onMapClick, existingAreas = [], lightMode = false }) {
+    const [failed, setFailed] = useState(false);
+    const [ready, setReady] = useState(false);
     const mapRef = useRef(null);
     const mapInstanceRef = useRef(null);
     const markerRef = useRef(null);
@@ -54,7 +56,10 @@ export default function ServiceAreaMap({ marker, radius, onMapClick, existingAre
             mapInstanceRef.current = map;
         };
 
-        initMap();
+        initMap().then(() => setReady(true)).catch(() => {
+            document.querySelector('script[src*="leaflet.js"]')?.remove();
+            setFailed(true);
+        });
 
         return () => {
             if (mapInstanceRef.current) {
@@ -111,7 +116,7 @@ export default function ServiceAreaMap({ marker, radius, onMapClick, existingAre
                 map.setView([marker.lat, marker.lng], 13);
             }
         }
-    }, [marker, radius]);
+    }, [marker, radius, ready]);
 
     // Draw existing areas
     useEffect(() => {
@@ -159,7 +164,7 @@ export default function ServiceAreaMap({ marker, radius, onMapClick, existingAre
 
             existingLayersRef.current.push(m, c);
         });
-    }, [existingAreas]);
+    }, [existingAreas, ready]);
 
     return (
         <div className="relative w-full h-full rounded-xl overflow-hidden">
@@ -177,6 +182,11 @@ export default function ServiceAreaMap({ marker, radius, onMapClick, existingAre
                 .leaflet-container { font-family: inherit; }
             `}</style>
             <div ref={mapRef} style={{ width: "100%", height: "100%" }} />
+            {failed && (
+                <div role="alert" className="absolute inset-0 z-[1000] flex items-center justify-center bg-gray-100 p-6 text-center text-sm text-gray-600">
+                    The map could not be loaded. Check your internet connection and reload the page.
+                </div>
+            )}
             {/* Overlay hint */}
             <div
                 className="absolute top-3 left-3 z-[999] backdrop-blur-sm rounded-lg px-3 py-2 text-xs font-semibold pointer-events-none border"

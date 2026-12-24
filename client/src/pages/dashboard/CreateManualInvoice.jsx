@@ -100,7 +100,7 @@ export default function CreateManualInvoice() {
 
     const [customer, setCustomer] = useState({ name: '', email: '', contactNo: '', address: '', city: '' });
     const [vehicle, setVehicle] = useState({ brand: '', model: '', modelName: '', cc: '', bs: '' });
-    const [mechanic, setMechanic] = useState({ id: null, name: '', phone: '' });
+    const [chosenMechanics, setChosenMechanics] = useState([]);   // [{ id, name, phone }]
     const [mechanics, setMechanics] = useState([]);   // from the database
     const [mechanicsLoading, setMechanicsLoading] = useState(true);
     const [brands, setBrands] = useState([]);          // brands + their models, from the database
@@ -186,11 +186,9 @@ export default function CreateManualInvoice() {
                     cc: veh.cc || '', bs: veh.bs || '',
                 });
 
-                setMechanic({
-                    id: invoice.mechanic?.id || null,
-                    name: invoice.mechanic?.name || '',
-                    phone: invoice.mechanic?.phone || '',
-                });
+                setChosenMechanics((invoice.mechanics?.length ? invoice.mechanics : [invoice.mechanic])
+                    .filter((m) => m?.name)
+                    .map((m) => ({ id: m.id || null, name: m.name, phone: m.phone || '' })));
 
                 const bus = invoice.businessDetails || {};
                 setGstEnabled(Boolean(bus.gstin));
@@ -301,7 +299,7 @@ export default function CreateManualInvoice() {
                 cc: vehicle.cc.trim() || undefined,
                 bs: vehicle.bs.trim() || undefined,
             },
-            mechanic: { id: mechanic.id || null, name: mechanic.name.trim(), phone: mechanic.phone.trim() },
+            mechanics: chosenMechanics,
             partsUsed: parts,
             serviceProvided: services,
             total: { ...totals, totalAmountPaid: totalPaid },
@@ -480,29 +478,37 @@ export default function CreateManualInvoice() {
                             </div>
                         </SectionCard>
 
-                        <SectionCard title="Mechanic" icon={UserCog}>
+                        <SectionCard title="Mechanics" icon={UserCog}>
                             <div className="grid md:grid-cols-2 gap-4">
                                 <SelectField
-                                    label="Mechanic" value={mechanic.id || ''} placeholder="Select mechanic" loading={mechanicsLoading}
-                                    options={[
-                                        ...mechanics.map((m) => ({ value: m._id, label: m.name })),
-                                        // a mechanic saved on this invoice who is no longer in the list stays selectable
-                                        ...(mechanic.id && !mechanics.some((m) => m._id === mechanic.id)
-                                            ? [{ value: mechanic.id, label: mechanic.name || 'Selected mechanic' }] : []),
-                                    ]}
+                                    label="Add mechanic" value="" loading={mechanicsLoading}
+                                    placeholder={chosenMechanics.length ? 'Add another mechanic' : 'Select mechanic'}
+                                    options={mechanics
+                                        .filter((m) => !chosenMechanics.some((c) => c.id === m._id))
+                                        .map((m) => ({ value: m._id, label: m.name }))}
                                     onChange={(value) => {
                                         const picked = mechanics.find((m) => m._id === value);
-                                        setMechanic(picked
-                                            ? { id: picked._id, name: picked.name, phone: picked.phone || '' }
-                                            : value && value === mechanic.id ? mechanic : { id: null, name: '', phone: '' });
+                                        if (picked) setChosenMechanics((list) => [...list, { id: picked._id, name: picked.name, phone: picked.phone || '' }]);
                                     }}
                                 />
-                                {mechanic.name && (
-                                    <p className="self-end pb-2 text-sm text-gray-500">
-                                        {mechanic.phone ? `Contact: ${mechanic.phone}` : 'No phone number on file for this mechanic.'}
-                                    </p>
-                                )}
                             </div>
+                            {chosenMechanics.length > 0 && (
+                                <ul className="mt-3 flex flex-wrap gap-2">
+                                    {chosenMechanics.map((m, i) => (
+                                        <li key={m.id || m.name} className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 py-1.5 pl-3 pr-1.5 text-sm">
+                                            <span className="font-medium text-gray-800">{m.name}</span>
+                                            <span className="text-gray-500">{m.phone || 'No phone number'}</span>
+                                            <button
+                                                type="button" aria-label={`Remove ${m.name}`}
+                                                onClick={() => setChosenMechanics((list) => list.filter((_, x) => x !== i))}
+                                                className="rounded p-1 text-gray-400 hover:bg-gray-200 hover:text-gray-700"
+                                            >
+                                                <X size={14} />
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
                         </SectionCard>
 
                         <SectionCard

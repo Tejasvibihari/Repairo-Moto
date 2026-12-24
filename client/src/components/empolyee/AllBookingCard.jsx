@@ -2,14 +2,21 @@ import React, { useState, useEffect } from 'react';
 import { Phone, Edit, Plus, X, MapPin, CreditCard } from 'lucide-react';
 import axiosClient from '../../service/axiosClient';
 import { Link } from 'react-router-dom';
+import { customerMapUrl } from '../../utils/orderHelpers';
+import { errorMessage } from '../../utils/errorMessage';
+
+const BILLED = ['Invoice Generated', 'Completed'];
 
 export default function AllBookingCard({ booking, onSaveParts }) {
     const [isDialogOpen, setIsDialogOpen] = useState(false);
     const [parts, setParts] = useState([]);
     const [user, setUser] = useState(null);
+    const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState('');
     const [partsUsedState, setPartsUsedState] = useState(booking.partsUsed || []);
 
     useEffect(() => {
+        if (!booking.userId) return;   // booked by the office: there is no customer account
         const searchUserByUserId = async () => {
             try {
                 const response = await axiosClient.get(`/api/user/get-user-by-id/${booking.userId}`);
@@ -24,12 +31,6 @@ export default function AllBookingCard({ booking, onSaveParts }) {
         }
         searchUserByUserId();
     }, [])
-    console.log(user, "user")
-    useEffect(() => {
-        if (booking && booking._id) {
-            console.log("Booking data loaded:", booking);
-        }
-    }, [booking]);
     useEffect(() => {
         setPartsUsedState(booking.partsUsed || []);
     }, [booking]);
@@ -47,6 +48,7 @@ export default function AllBookingCard({ booking, onSaveParts }) {
             : [{ partName: '', quantity: 1 }];
 
         setParts(initialParts);
+        setSaveError('');
         setIsDialogOpen(true);
     };
 
@@ -66,27 +68,27 @@ export default function AllBookingCard({ booking, onSaveParts }) {
     };
 
     const saveParts = async () => {
+        const partsUsed = parts.map((p) => ({ ...p, partName: p.partName.trim() })).filter((p) => p.partName);
+        setSaving(true);
+        setSaveError('');
         try {
-            await axiosClient.put(`/api/admin/order/bookings/${booking._id}/update-parts`, {
-                partsUsed: parts
-            });
-            // Update local state
-            setPartsUsedState(parts);
-
+            // Names and quantities only: prices set by the vendor or the office stay as they are
+            const { data } = await axiosClient.put(`/api/admin/order/bookings/${booking._id}/update-parts`, { partsUsed });
+            onSaveParts?.(booking._id, data.order?.partsUsed || partsUsed);
             setIsDialogOpen(false);
-            onSaveParts?.(); // Optional callback if needed
         } catch (error) {
-            console.error('Failed to update parts', error);
-            alert('Failed to update parts!');
+            setSaveError(errorMessage(error, 'The parts could not be saved.'));
+        } finally {
+            setSaving(false);
         }
     };
 
     const getStatusStyle = () => {
         switch (booking.status) {
             case "Pending": return "bg-yellow-100 text-yellow-800";
-            case "In Progress": return "bg-blue-100 text-blue-800";
-            case "Mechanic Assigned": return "bg-indigo-50 text-indigo-700";
-            case "Invoice Generated": return "bg-purple-50 text-purple-700";
+            case "In Progress": return "bg-amber-100 text-amber-800";
+            case "Mechanic Assigned": return "bg-amber-50 text-amber-700";
+            case "Invoice Generated": return "bg-amber-50 text-amber-700";
             case "Completed": return "bg-green-100 text-green-800";
             case "Cancelled": return "bg-red-100 text-red-800";
             default: return "bg-gray-100 text-gray-800";
@@ -107,7 +109,7 @@ export default function AllBookingCard({ booking, onSaveParts }) {
                 </div>
 
                 <div className="flex flex-col md:flex-row">
-                    <div className="w-full md:w-1/4 p-6 flex justify-center items-start bg-gradient-to-br from-blue-50 to-purple-100">
+                    <div className="w-full md:w-1/4 p-6 flex justify-center items-start bg-gradient-to-br from-amber-50 to-amber-100">
                         <img
                             src={user?.profileImage ? `${import.meta.env.VITE_API_URL}${user?.profileImage}` : '/profileplaceholder.png'}
                             alt={`${booking.name}'s bike`}
@@ -133,8 +135,8 @@ export default function AllBookingCard({ booking, onSaveParts }) {
                                 </div>
                                 <div className="mt-3">
                                     <button
-                                        onClick={() => window.open(`https://www.google.com/maps?q=${booking?.location?.latitude},${booking?.location?.longitude}`, '_blank')}
-                                        className="text-indigo-600 hover:underline flex items-center gap-1 text-sm"
+                                        onClick={() => window.open(customerMapUrl(booking), '_blank', 'noopener')}
+                                        className="text-amber-600 hover:underline flex items-center gap-1 text-sm"
                                         aria-label="View customer location"
                                     >
                                         <MapPin size={16} />
@@ -151,7 +153,7 @@ export default function AllBookingCard({ booking, onSaveParts }) {
                                 value={booking.selectedModel === "Other" ? booking.modelName : booking.selectedModel}
                             />
                             <InfoCard title="Engine CC" value={`${booking.cc} CC`} />
-                            <InfoCard title="BS" value={`BS ${booking.bs}`} />
+                            <InfoCard title="BS" value={booking.bs || 'N/A'} />
                             <InfoCard title="Issue" value={booking?.issues ? booking?.issues : "N/A"} wide />
                         </div>
 
@@ -160,7 +162,8 @@ export default function AllBookingCard({ booking, onSaveParts }) {
                                 <h3 className="text-sm font-semibold text-gray-700">Parts Used:</h3>
                                 <button
                                     onClick={openPartsDialog}
-                                    className="bg-indigo-500 text-white p-2 rounded-md hover:bg-indigo-600 transition-all flex items-center gap-1 text-xs"
+                                    disabled={[...BILLED, 'Cancelled'].includes(booking.status)}
+                                    className="bg-amber-500 text-white p-2 rounded-md hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-40 transition-all flex items-center gap-1 text-xs"
                                     aria-label="Edit parts"
                                 >
                                     <Edit size={14} />
@@ -169,7 +172,7 @@ export default function AllBookingCard({ booking, onSaveParts }) {
                             </div>
                             <div className="flex flex-wrap gap-2">
                                 {partsUsedState && partsUsedState.length > 0 ? partsUsedState.map((part, i) => (
-                                    <span key={i} className="bg-indigo-100 text-indigo-800 px-3 py-1 rounded-full text-xs font-medium shadow-sm">
+                                    <span key={i} className="bg-amber-100 text-amber-800 px-3 py-1 rounded-full text-xs font-medium shadow-sm">
                                         {part.partName || part.name} x{part.quantity}
                                     </span>
                                 )) : (
@@ -180,9 +183,9 @@ export default function AllBookingCard({ booking, onSaveParts }) {
 
                         <div className="flex justify-end">
                             <Link
-                                to={`${booking.status === "Invoice Generated" ? `/order/invoice/${booking._id}` : "#"}`}
+                                to={BILLED.includes(booking.status) ? `/order/invoice/${booking._id}` : "#"}
                                 className={`flex items-center gap-2 justify-center w-1/2 px-5 py-2 rounded-lg text-sm font-semibold text-white transition-all 
-                        ${booking.status === "Invoice Generated" ? "bg-gradient-to-r from-green-500 to-green-700 hover:from-green-600" : "bg-gray-400 cursor-not-allowed"}
+                        ${BILLED.includes(booking.status) ? "bg-gradient-to-r from-green-500 to-green-700 hover:from-green-600" : "bg-gray-400 cursor-not-allowed"}
                     `}
                             >
                                 <CreditCard size={16} />
@@ -196,7 +199,7 @@ export default function AllBookingCard({ booking, onSaveParts }) {
 
             {/* Dialog */}
             {isDialogOpen && (
-                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
                     <div className="bg-white rounded-lg p-6 w-full max-w-md">
                         <div className="flex justify-between items-center mb-4">
                             <h3 className="text-lg font-medium">Edit Parts Used</h3>
@@ -216,14 +219,14 @@ export default function AllBookingCard({ booking, onSaveParts }) {
                                         value={part.partName}
                                         onChange={(e) => updatePartInput(index, 'partName', e.target.value)}
                                         placeholder="Part name"
-                                        className="flex-1 border border-gray-300 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        className="flex-1 border border-gray-300 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500"
                                     />
                                     <input
                                         type="number"
                                         min="1"
                                         value={part.quantity}
                                         onChange={(e) => updatePartInput(index, 'quantity', e.target.value)}
-                                        className="w-20 border border-gray-300 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        className="w-20 border border-gray-300 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500"
                                     />
                                     <button
                                         onClick={() => removePartInput(index)}
@@ -238,12 +241,13 @@ export default function AllBookingCard({ booking, onSaveParts }) {
 
                         <button
                             onClick={addPartInput}
-                            className="flex items-center text-blue-500 hover:text-blue-700 mb-4"
+                            className="flex items-center text-amber-500 hover:text-amber-700 mb-4"
                         >
                             <Plus size={16} className="mr-1" />
                             Add Another Part
                         </button>
 
+                        {saveError && <p role="alert" className="mb-3 text-sm text-red-600">{saveError}</p>}
                         <div className="flex justify-end gap-2">
                             <button
                                 onClick={() => setIsDialogOpen(false)}
@@ -253,9 +257,10 @@ export default function AllBookingCard({ booking, onSaveParts }) {
                             </button>
                             <button
                                 onClick={saveParts}
+                                disabled={saving}
                                 className="px-4 py-2 bg-primary text-white rounded hover:bg-secondary cursor-pointer"
                             >
-                                Save Changes
+                                {saving ? 'Saving…' : 'Save Changes'}
                             </button>
                         </div>
                     </div>

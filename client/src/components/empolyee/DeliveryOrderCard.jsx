@@ -2,29 +2,22 @@ import { useEffect, useState } from 'react';
 import { MapPin, Phone, User, Package, Wrench, ChevronDown, ChevronUp } from 'lucide-react';
 import axiosClient from '../../service/axiosClient';
 import CircularLoading from '../ui/CircularLoading';
+import { customerMapUrl, storedUnitPrice } from '../../utils/orderHelpers';
 
 export default function DeliveryOrderCard({ order, vendor }) {
     const [expanded, setExpanded] = useState(false);
     const [loading, setLoading] = useState(true);
     const [vendorOrder, setVendorOrder] = useState(null);
 
-    console.log(order)
-    const getGoogleMapsLink = () => {
-        // Fallback to address search if googleLocation is not present
-        if (vendor?.googleLocation) {
-            return vendor.googleLocation;
-        }
+    const handleLocationClick = () => {
+        const address = [vendor?.address, vendor?.city, vendor?.state, vendor?.pincode].filter(Boolean).join(', ');
+        window.open(vendor?.googleLocation || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`, '_blank', 'noopener,noreferrer');
     };
 
-    const handleLocationClick = () => {
-        const url = getGoogleMapsLink();
-        if (url) {
-            window.open(url, '_blank');
-        }
-    };
+    const parts = (vendorOrder || order)?.partsUsed || [];
+    const lineTotal = (part) => storedUnitPrice(part) * part.quantity;
 
     const changeExpand = async (id) => {
-        console.log(order._id)
         try {
             setExpanded(!expanded);
             setLoading(true);
@@ -39,7 +32,7 @@ export default function DeliveryOrderCard({ order, vendor }) {
     return (
         <div className="max-w-md mx-auto bg-white rounded-xl overflow-hidden shadow-lg">
             {/* Card Header */}
-            <div className="bg-gradient-to-r from-blue-500 to-purple-600 p-4">
+            <div className="bg-gradient-to-r from-amber-500 to-amber-600 p-4">
                 <h2 className="text-xl font-bold text-white">{vendor?.businessName}</h2>
                 <p className="text-white text-opacity-80 text-sm">Order Id:-<span className='font-semibold'> {order?.orderId}</span></p>
             </div>
@@ -47,7 +40,7 @@ export default function DeliveryOrderCard({ order, vendor }) {
             {/* Vendor Information */}
             <div className="p-4 border-b border-gray-200">
                 <div className="flex items-center mb-3">
-                    <User className="text-blue-500 mr-2 h-5 w-5" />
+                    <User className="text-amber-500 mr-2 h-5 w-5" />
                     <h3 className="font-semibold">Vendor Details</h3>
                 </div>
 
@@ -56,7 +49,7 @@ export default function DeliveryOrderCard({ order, vendor }) {
 
                     <div className="flex items-center">
                         <Phone className="text-gray-500 mr-2 h-4 w-4" />
-                        <a href={`tel:${vendor?.phone}`} className="text-blue-600 hover:underline">
+                        <a href={`tel:${vendor?.phone}`} className="text-amber-600 hover:underline">
                             {vendor?.phone}
                         </a>
                     </div>
@@ -64,8 +57,8 @@ export default function DeliveryOrderCard({ order, vendor }) {
                     <div className="flex items-start">
                         <MapPin className="text-gray-500 mr-2 h-4 w-4 mt-1 flex-shrink-0" />
                         <button
-                            onClick={() => window.open(`${vendor?.googleLocation}`, '_blank', 'noopener,noreferrer')}
-                            className="text-left text-blue-600 hover:underline"
+                            onClick={handleLocationClick}
+                            className="text-left text-amber-600 hover:underline"
                         >
                             {vendor?.address}, {vendor?.city}, {vendor?.state} - {vendor?.pincode}
                         </button>
@@ -85,7 +78,7 @@ export default function DeliveryOrderCard({ order, vendor }) {
 
                     <div className="flex items-center">
                         <Phone className="text-gray-500 mr-2 h-4 w-4" />
-                        <a href={`tel:${order.contactNo}`} className="text-blue-600 hover:underline">
+                        <a href={`tel:${order.contactNo}`} className="text-amber-600 hover:underline">
                             {order.contactNo}
                         </a>
                     </div>
@@ -97,10 +90,10 @@ export default function DeliveryOrderCard({ order, vendor }) {
                     <div className="flex items-center">
                         <MapPin className="text-gray-500 mr-2 h-4 w-4" />
                         <a
-                            href={`https://www.google.com/maps?q=${order?.location?.latitude},${order?.location?.longitude}`}
+                            href={customerMapUrl(order)}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-blue-600 hover:underline"
+                            className="text-amber-600 hover:underline"
                         >
                             View On Map
                         </a>
@@ -116,14 +109,14 @@ export default function DeliveryOrderCard({ order, vendor }) {
                 </div>
 
                 <div className="ml-7 space-y-2 text-sm">
-                    <p className="font-medium">{order.assignedMechanic}</p>
+                    <p className="font-medium">{order.assignedMechanics?.join(', ') || 'Not assigned yet'}</p>
                 </div>
             </div>
 
             {/* Vehicle Details */}
             <div className="p-4 border-b border-gray-200">
                 <div className="flex items-center mb-3">
-                    <Package className="text-purple-500 mr-2 h-5 w-5" />
+                    <Package className="text-amber-500 mr-2 h-5 w-5" />
                     <h3 className="font-semibold">Vehicle Details</h3>
                 </div>
 
@@ -154,7 +147,7 @@ export default function DeliveryOrderCard({ order, vendor }) {
                     onClick={() => changeExpand(order._id)}
                 >
                     <div className="flex items-center">
-                        <Package className="text-blue-500 mr-2 h-5 w-5" />
+                        <Package className="text-amber-500 mr-2 h-5 w-5" />
                         <span>Parts Required</span>
                     </div>
                     {expanded ?
@@ -184,19 +177,19 @@ export default function DeliveryOrderCard({ order, vendor }) {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {(vendorOrder ? vendorOrder.partsUsed : order.partsUsed)?.map((part, index) => (
+                                    {parts.map((part, index) => (
                                         <tr key={index} className="border-b border-gray-100">
                                             <td className="py-2">{part.partName}</td>
                                             <td className="py-2 text-center">{part.quantity}</td>
                                             <td className="py-2 text-center">₹{part.price}</td>
-                                            <td className="py-2 text-center">₹{part.discountPrice}</td>
-                                            <td className="py-2 text-right">₹{(part.price - part.discountPrice) * part.quantity}</td>
+                                            <td className="py-2 text-center">₹{((part.price - storedUnitPrice(part)) * part.quantity).toFixed(2)}</td>
+                                            <td className="py-2 text-right">₹{lineTotal(part).toFixed(2)}</td>
                                         </tr>
                                     ))}
                                     <tr className="font-medium">
                                         <td colSpan={4} className="py-2 text-right">Total:</td>
                                         <td className="py-2 text-right">
-                                            ₹{vendorOrder?.partsUsed?.reduce((sum, part) => sum + ((part.price - part.discountPrice) * part.quantity), 0)}
+                                            ₹{parts.reduce((sum, part) => sum + lineTotal(part), 0).toFixed(2)}
                                         </td>
                                     </tr>
                                 </tbody>

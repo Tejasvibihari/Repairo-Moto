@@ -12,7 +12,6 @@ export default function EmployeeBikeModel() {
     const brands = useSelector((state) => state.brand.brands)
     const [loading, setLoading] = React.useState(false);
     const [models, setModels] = React.useState({});
-    console.log(brands)
 
     useEffect(() => {
         const fetchBrands = async () => {
@@ -20,7 +19,6 @@ export default function EmployeeBikeModel() {
             try {
                 const response = await axiosClient.get('/api/admin/brands/getBrands');
                 dispatch(setBrands(response.data))
-                console.log(response)
                 setLoading(false)
             } catch (error) {
                 console.error("Error fetching brands:", error);

@@ -7,6 +7,11 @@ import path from 'path';
 import { localNumber, looksLikePhone, phoneMatchQuery } from "../Utils/phone.js";
 import { accessFor, findRole } from "../services/roleService.js";
 import { normalizeRoleKey } from "../Utils/permissions.js";
+import { newPassword } from "../Utils/password.js";
+
+const SAFE = "-password -otp -otpExpires";
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DUPLICATE_EMAIL = "An employee with this e-mail already exists";
 
 const INVALID_PHONE = "Enter a valid 10-digit mobile number.";
 const DUPLICATE_PHONE = "An employee with this phone number already exists";
@@ -45,10 +50,8 @@ export const createEmployee = async (req, res) => {
         }
 
         // Check if employee already exists
-        const existingEmployee = await Employee.findOne({ email });
-        if (existingEmployee) {
-            return res.status(400).json({ message: "Employee already exists" });
-        }
+        if (!EMAIL.test(String(email || '').trim())) return res.status(400).json({ message: "Enter a valid e-mail address." });
+        if (await Employee.exists({ email })) return res.status(400).json({ message: DUPLICATE_EMAIL });
         const phoneTaken = await Employee.findOne(phoneMatchQuery(localPhone)).select("_id").lean();
         if (phoneTaken) {
             return res.status(400).json({ message: DUPLICATE_PHONE });
@@ -59,10 +62,7 @@ export const createEmployee = async (req, res) => {
             return res.status(400).json({ message: "Choose a valid role for this employee." });
         }
 
-        // Generate password
-        const firstNameDigits = firstName.slice(0, 4);
-        const lastPhoneDigits = localPhone.slice(-4);
-        const password = `${firstNameDigits}${lastPhoneDigits}`;
+        const password = newPassword();
         const hashedPassword = await bcrypt.hash(password, 10);
 
         const referralCode = req.referralCodeForUpload;
@@ -98,16 +98,18 @@ export const createEmployee = async (req, res) => {
         });
 
         await newEmployee.save();
+        const { password: _hash, ...employee } = newEmployee.toObject();
 
         res.status(201).json({
             message: "Employee created successfully",
-            employee: newEmployee
+            employee,
+            generatedPassword: password, // shown to the admin once, to pass on to the staff member
         });
 
     } catch (error) {
         if (error?.code === 11000) {   // two requests raced past the checks above
             const field = Object.keys(error.keyPattern || {})[0];
-            return res.status(400).json({ message: field === "phone" ? DUPLICATE_PHONE : "Employee already exists" });
+            return res.status(400).json({ message: field === "phone" ? DUPLICATE_PHONE : DUPLICATE_EMAIL });
         }
         console.error("Error creating employee:", error);
         res.status(500).json({ message: "Internal server error" });
@@ -162,7 +164,11 @@ const visibleFields = (req) => (req.user?.model === "Admin"
 export const getAllEmployee = async (req, res) => {
     try {
         // Extract query parameters from the request
-        const query = req.query;
+        // Only these filters: the query string must never become a free database query.
+        const query = {};
+        for (const key of ['position', 'city', 'state', 'status', 'email', 'phone']) {
+            if (typeof req.query[key] === 'string' && req.query[key]) query[key] = req.query[key];
+        }
 
         // Fetch employees based on the query, or fetch all if no query is provided
         const employees = await Employee.find(query).select(visibleFields(req));
@@ -213,7 +219,7 @@ export const deleteEmployeeById = async (req, res) => {
         await Employee.findByIdAndDelete(id);
 
         // Fetch all remaining employees
-        const getAllEmployees = await Employee.find({}).select("-password");
+        const getAllEmployees = await Employee.find({}).select(SAFE);
 
         res.status(200).json({
             employees: getAllEmployees,
@@ -259,6 +265,10 @@ export const updateEmployeeById = async (req, res) => {
             position = role.key;
         }
 
+        const email = String(req.body.email ?? employee.email).trim();
+        if (!EMAIL.test(email)) return res.status(400).json({ message: "Enter a valid e-mail address." });
+        if (await Employee.exists({ email, _id: { $ne: id } })) return res.status(400).json({ message: DUPLICATE_EMAIL });
+
         let profileImage = employee.profileImage; // keep existing by default
 
         if (req.file) {
@@ -293,7 +303,7 @@ export const updateEmployeeById = async (req, res) => {
             {
                 firstName: req.body.firstName,
                 lastName: req.body.lastName,
-                email: req.body.email,
+                email,
                 phone: nextPhone,
                 position,
                 address: req.body.address,
@@ -305,7 +315,7 @@ export const updateEmployeeById = async (req, res) => {
                 profileImage,
             },
             { new: true }
-        );
+        ).select(SAFE);
 
         res.status(200).json({
             message: "Employee updated successfully",

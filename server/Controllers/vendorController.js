@@ -5,6 +5,11 @@ import fs from "fs";
 import path from "path";
 import jwt from "jsonwebtoken";
 import { localNumber, phoneMatchQuery } from "../Utils/phone.js";
+import { newPassword } from "../Utils/password.js";
+
+const SAFE = "-password -otp -otpExpires";
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DUPLICATE_EMAIL = "A vendor with this email already exists";
 
 const INVALID_PHONE = "Enter a valid 10-digit mobile number.";
 const DUPLICATE_PHONE = "A vendor with this phone number already exists";
@@ -49,8 +54,7 @@ export const addVendor = async (req, res) => {
             profileImage = `/uploads/vendor/${req.file.filename}`;
         }
 
-        // Create password from the first 4 letters of firstName and the last 4 digits of phone
-        const password = `${firstName.slice(0, 4)}${localPhone.slice(-4)}`;
+        const password = newPassword();
 
         // Hash the password
         const hashedPassword = await bcrypt.hash(password, 10);
@@ -75,12 +79,11 @@ export const addVendor = async (req, res) => {
 
         // Save the vendor to the database
         await newVendor.save();
-        console.log("Hello ssvae ")
-        const allVendor = await Vendor.find();
+        const allVendor = await Vendor.find().select(SAFE);
         res.status(201).json({
             message: "Vendor added successfully",
             vendor: allVendor,
-            generatedPassword: password // Send the generated password in the response (optional)
+            generatedPassword: password // shown to the admin once, to pass on to the vendor
         });
     } catch (error) {
         if (error?.code === 11000) {   // two requests raced past the checks above
@@ -119,7 +122,7 @@ export const vendorSignIn = async (req, res) => {
 export const getAllVendor = async (req, res) => {
     try {
         // Fetch all vendors from the database
-        const vendors = await Vendor.find();
+        const vendors = await Vendor.find().select(SAFE);
 
         // Return the list of vendors
         res.status(200).json({
@@ -156,7 +159,7 @@ export const deleteVendor = async (req, res) => {
 
         await Vendor.findByIdAndDelete(id);
 
-        const updatedVendors = await Vendor.find();
+        const updatedVendors = await Vendor.find().select(SAFE);
         res.status(200).json({
             message: "Vendor deleted successfully",
             vendors: updatedVendors,
@@ -190,6 +193,10 @@ export const updateVendorById = async (req, res) => {
             nextPhone = localPhone;
         }
 
+        const email = String(req.body.email ?? vendor.email).trim();
+        if (!EMAIL.test(email)) return res.status(400).json({ message: "Enter a valid e-mail address." });
+        if (await Vendor.exists({ email, _id: { $ne: id } })) return res.status(400).json({ message: DUPLICATE_EMAIL });
+
         let profileImage = vendor.profileImage;
 
         if (req.file) {
@@ -217,7 +224,7 @@ export const updateVendorById = async (req, res) => {
             {
                 firstName: req.body.firstName,
                 lastName: req.body.lastName,
-                email: req.body.email,
+                email,
                 phone: nextPhone,
                 address: req.body.address,
                 city: req.body.city,
@@ -228,7 +235,7 @@ export const updateVendorById = async (req, res) => {
                 profileImage,
             },
             { new: true }
-        );
+        ).select(SAFE);
 
         res
             .status(200)

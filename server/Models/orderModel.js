@@ -202,8 +202,10 @@ const orderSchema = new mongoose.Schema({
             partName: { type: String, required: true, trim: true },
             quantity: { type: Number, required: true, min: 1 },
             price: { type: Number, required: true, min: 0 },
+            // Meaning of these three: Utils/itemPrice.js
             discountPrice: { type: Number, default: 0, min: 0 },
             discountType: { type: String },
+            effectivePrice: { type: Number, min: 0 },
         },
     ],
     serviceProvided: [
@@ -212,6 +214,8 @@ const orderSchema = new mongoose.Schema({
             quantity: { type: Number, required: true, min: 1 },
             price: { type: Number, required: true, min: 0 },
             discountPrice: { type: Number, default: 0, min: 0 },
+            discountType: { type: String },
+            effectivePrice: { type: Number, min: 0 },
         },
     ],
 
@@ -314,7 +318,11 @@ orderSchema.pre('save', function (next) {
         const paid = this.amountPaid || 0;
         this.balanceDue = Math.max(0, payableAmount - paid);
 
-        if (paid <= 0) {
+        if (this.paymentMethod === 'referral' && this.status === 'Completed') {
+            // Paid fully from the referral wallet: no money was collected, and nothing is due.
+            this.paymentStatus = 'paid';
+            this.balanceDue = 0;
+        } else if (paid <= 0) {
             this.paymentStatus = 'unpaid';
         } else if (paid >= payableAmount) {
             this.paymentStatus = 'paid';
@@ -338,6 +346,17 @@ orderSchema.post('save', function (doc) {
     import('../services/tripService.js')
         .then((m) => m.onOrderStatusChanged(doc))
         .catch((err) => console.error('[order→trip] status sync failed:', err.message));
+});
+
+// The customer's work codes reach the customer by notification only. They must never be part of an
+// order sent to a client, or the mechanic's app could read them.
+export const HIDE_WORK_CODES = '-workStartOtp.code -workCompleteOtp.code';
+orderSchema.set('toJSON', {
+    transform: (_doc, ret) => {
+        if (ret.workStartOtp) delete ret.workStartOtp.code;
+        if (ret.workCompleteOtp) delete ret.workCompleteOtp.code;
+        return ret;
+    },
 });
 
 const Order = mongoose.model('Order', orderSchema);

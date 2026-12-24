@@ -2,7 +2,6 @@ import { useState } from 'react';
 import NavBar from '../../components/ui/NavBar';
 import Footer from '../../components/landing/Footer';
 import BreadCrumbs from '../../components/ui/BreadCrumbs';
-import { Heart, BookmarkPlus, Share2, MessageCircle, X } from 'lucide-react';
 import ImageModal from '../../components/ui/ImageModel';
 
 export default function Gallery() {
@@ -18,8 +17,6 @@ export default function Gallery() {
       engine: "349cc",
       price: "₹1.90 Lakh",
       type: "Cruiser",
-      likes: 150,
-      comments: 18,
     },
     {
       id: 2,
@@ -28,8 +25,6 @@ export default function Gallery() {
       engine: "155cc",
       price: "₹1.82 Lakh",
       type: "Sports",
-      likes: 200,
-      comments: 22,
     },
     {
       id: 3,
@@ -38,8 +33,6 @@ export default function Gallery() {
       engine: "97.2cc",
       price: "₹75,000",
       type: "Commuter",
-      likes: 120,
-      comments: 15,
     },
     {
       id: 4,
@@ -48,8 +41,6 @@ export default function Gallery() {
       engine: "Electric",
       price: "₹1.26 Lakh",
       type: "Electric",
-      likes: 170,
-      comments: 20,
     },
     {
       id: 5,
@@ -58,8 +49,6 @@ export default function Gallery() {
       engine: "199.5cc",
       price: "₹1.48 Lakh",
       type: "Sports",
-      likes: 140,
-      comments: 17,
     },
     {
       id: 6,
@@ -68,8 +57,6 @@ export default function Gallery() {
       engine: "373.2cc",
       price: "₹2.97 Lakh",
       type: "Electric",
-      likes: 180,
-      comments: 25,
     },
     {
       id: 7,
@@ -78,8 +65,6 @@ export default function Gallery() {
       engine: "124cc",
       price: "₹77,000",
       type: "Commuter",
-      likes: 130,
-      comments: 19,
     },
     {
       id: 8,
@@ -88,8 +73,6 @@ export default function Gallery() {
       engine: "159.7cc",
       price: "₹1.10 Lakh",
       type: "Sports",
-      likes: 160,
-      comments: 21,
     },
     {
       id: 9,
@@ -98,8 +81,6 @@ export default function Gallery() {
       engine: "249cc",
       price: "₹1.85 Lakh",
       type: "Sports",
-      likes: 190,
-      comments: 23,
     },
     {
       id: 10,
@@ -108,30 +89,17 @@ export default function Gallery() {
       engine: "296cc",
       price: "₹3.40 Lakh",
       type: "Sports",
-      likes: 210,
-      comments: 30,
     }
   ];
-
-  const [items, setItems] = useState(bikes);
 
   const categories = ["All", ...new Set(bikes.map(bike => bike.type))];
 
   const filteredItems =
     selectedCategory === "All"
-      ? items
-      : items.filter(item => item.type === selectedCategory);
-
-  const handleLike = (id) => {
-    setItems(prev =>
-      prev.map(item =>
-        item.id === id ? { ...item, likes: item.likes + 1 } : item
-      )
-    );
-  };
+      ? bikes
+      : bikes.filter(item => item.type === selectedCategory);
 
   const openModal = (imageUrl) => {
-    console.log("Opening modal for:", imageUrl);
     setModalImage(imageUrl);
     setShowModal(true);
   };
@@ -200,43 +168,9 @@ export default function Gallery() {
                       className="w-full h-64 object-cover cursor-pointer"
                     />
                     <div className="absolute inset-0 bg-opacity-0 group-hover:bg-opacity-20 transition pointer-events-none" />
-                    <div className="absolute bottom-2 right-2 flex space-x-2 opacity-0 group-hover:opacity-100 transition">
-                      <button
-                        className="p-2 bg-white rounded-full shadow hover:bg-gray-100 pointer-events-auto"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleLike(item.id);
-                        }}
-                      >
-                        <Heart size={18} className="text-gray-700" />
-                      </button>
-                      <button
-                        className="p-2 bg-white rounded-full shadow hover:bg-gray-100"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <BookmarkPlus size={18} className="text-gray-700" />
-                      </button>
-                      <button
-                        className="p-2 bg-white rounded-full shadow hover:bg-gray-100"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <Share2 size={18} className="text-gray-700" />
-                      </button>
-                    </div>
                   </div>
                   <div className="p-4">
-                    <h3 className="font-medium text-gray-900 mb-1">{item.title}</h3>
-                    <p className="text-sm text-gray-500 mb-2">@BikerBrand</p>
-                    <div className="flex items-center text-xs text-gray-500">
-                      <span className="flex items-center mr-3">
-                        <Heart size={14} className="mr-1" />
-                        {item.likes}
-                      </span>
-                      <span className="flex items-center">
-                        <MessageCircle size={14} className="mr-1" />
-                        {item.comments}
-                      </span>
-                    </div>
+                    <h3 className="font-medium text-gray-900">{item.title}</h3>
                   </div>
                 </div>
               ))}

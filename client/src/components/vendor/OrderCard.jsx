@@ -1,7 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import axiosClient from '../../service/axiosClient';
+import { formUnitPrice, storedUnitPrice, toFormDiscount } from '../../utils/orderHelpers';
+import { errorMessage } from '../../utils/errorMessage';
 
-export default function OrderCard({ booking, vendorOrder }) {
+export default function OrderCard({ booking, vendorOrder: savedVendorOrder }) {
+    const [vendorOrder, setVendorOrder] = useState(savedVendorOrder);
+    useEffect(() => setVendorOrder(savedVendorOrder), [savedVendorOrder]);
 
     // Extract data from booking object
     const {
@@ -44,13 +48,13 @@ export default function OrderCard({ booking, vendorOrder }) {
             initialParts = vendorOrder.partsUsed.map(part => ({
                 ...part,
                 price: part.price || 0,
-                discountPrice: part.discountPrice || 0
+                ...toFormDiscount(part)
             }));
         } else if (Array.isArray(partsUsed) && partsUsed.length > 0) {
             initialParts = partsUsed.map(part => ({
                 ...part,
                 price: part.price || 0,
-                discountPrice: part.discountPrice || 0
+                ...toFormDiscount(part)
             }));
         }
         setUpdatedParts(initialParts);
@@ -78,12 +82,7 @@ export default function OrderCard({ booking, vendorOrder }) {
             (acc, part) => {
                 const quantity = part.quantity || 0;
                 const price = part.price || 0;
-                const discount = part.discountPrice || 0;
-                const discountType = part.discountType || 'flat';
-
-                const unitDiscount = discountType === 'percentage'
-                    ? (price * discount) / 100
-                    : discount;
+                const unitDiscount = price - formUnitPrice(part);
 
                 const total = price * quantity;
                 const discounted = (unitDiscount) * quantity;
@@ -113,13 +112,12 @@ export default function OrderCard({ booking, vendorOrder }) {
                 partName: part.partName,
                 quantity: part.quantity,
                 price: part.price,
-                discountPrice: part.discountPrice
+                discountPrice: part.discountPrice,
+                discountType: part.discountType
             }));
             const subTotal = total; // original total before global discount
             const discountAmount = globalDiscountValue;
             const totalAfterDiscount = finalTotal; // after applying global discount
-            const totalDiscountType = globalDiscountType;
-            console.log(subTotal, discountAmount, totalAfterDiscount, totalDiscountType)
             // Make API call to update parts pricing
             const response = await axiosClient.put(`/api/admin/order/bookings/${_id}/update-parts-price`, {
                 partsUsed: partsData,
@@ -132,16 +130,14 @@ export default function OrderCard({ booking, vendorOrder }) {
             });
 
             setSaveMessage({ type: 'success', message: 'Parts pricing updated successfully' });
-            if (vendorOrder) {
-                vendorOrder.partsUsed = partsData;
-            }
+            setVendorOrder(response.data.vendorOrder || vendorOrder);
             setTimeout(() => {
                 setShowPriceDialog(false);
             }, 2000);
 
         } catch (error) {
             console.error("Error updating parts pricing:", error);
-            setSaveMessage({ type: 'error', message: error.message || 'An error occurred while updating parts pricing' });
+            setSaveMessage({ type: 'error', message: errorMessage(error, 'The prices could not be saved.') });
         } finally {
             setIsSaving(false);
         }
@@ -153,7 +149,7 @@ export default function OrderCard({ booking, vendorOrder }) {
             case 'completed':
                 return 'bg-green-100 text-green-800';
             case 'in progress':
-                return 'bg-blue-100 text-blue-800';
+                return 'bg-amber-100 text-amber-800';
             case 'cancelled':
                 return 'bg-red-100 text-red-800';
             case 'pending':
@@ -167,7 +163,6 @@ export default function OrderCard({ booking, vendorOrder }) {
     const canUpdatePrices =
         status?.toLowerCase() === 'in progress' ||
         status?.toLowerCase() === 'mechanic assigned';
-    console.log(canUpdatePrices)
     // Calculate totals for display
     const { total, discountTotal } = calculateTotals();
     const afterPartsDiscount = total - discountTotal;
@@ -241,7 +236,7 @@ export default function OrderCard({ booking, vendorOrder }) {
                             <p className="text-xs text-gray-500">Bike Model</p>
                             <p className="text-sm font-semibold" style={{ color: primaryColor }}>{selectedModel === "other" ? modelName : selectedModel}</p>
                             <p className="text-xs text-gray-500">{cc || ''}</p>
-                            <p className="text-xs text-gray-500">BS {bs || ''}</p>
+                            <p className="text-xs text-gray-500">{bs || ''}</p>
                         </div>
                     </div>
 
@@ -294,7 +289,7 @@ export default function OrderCard({ booking, vendorOrder }) {
                             <div className="col-span-4">Part Name</div>
                             <div className="col-span-1 text-center">Qty</div>
                             <div className="col-span-2 text-center">Price (₹)</div>
-                            <div className="col-span-2 text-center">Disc. Price (₹)</div>
+                            <div className="col-span-2 text-center">Discount (₹)</div>
                             <div className="col-span-2 text-right">Total (₹)</div>
                         </div>
 
@@ -309,11 +304,10 @@ export default function OrderCard({ booking, vendorOrder }) {
                                 <div className="col-span-1 text-center">{part.quantity || 0}</div>
                                 <div className="col-span-2 text-center">{part.price || 0}</div>
                                 <div className="col-span-2 text-center">
-                                    {part.discountPrice ? part.discountPrice : '-'}
+                                    {part.discountPrice ? ((part.price - storedUnitPrice(part)) * part.quantity).toFixed(2) : '-'}
                                 </div>
                                 <div className="col-span-2 text-right">
-                                    {/* {((part.discountPrice || part.price) * part.quantity).toFixed(2)} */}
-                                    {(part.price - part.discountPrice) * part.quantity}
+                                    {(storedUnitPrice(part) * part.quantity).toFixed(2)}
                                 </div>
                             </div>
                         ))}
@@ -336,17 +330,7 @@ export default function OrderCard({ booking, vendorOrder }) {
                                     </span>
                                 </div>
                                 <div className="font-medium" style={{ color: primaryColor }}>
-                                    {/* Total: ₹{vendorOrder?.partsUsed.reduce((acc, part) => {
-                                        const price = part.discountPrice > 0 ? part.discountPrice : part.price;
-                                        return acc + (price * part.quantity);
-                                    }, 0).toFixed(2)} */}
-                                    Total: ₹{
-                                        vendorOrder?.partsUsed?.reduce(
-                                            (sum, part) =>
-                                                sum + (part.price - part.discountPrice) * part.quantity,
-                                            0
-                                        )
-                                    }
+                                    Total: ₹{(vendorOrder?.partsUsed || []).reduce((sum, part) => sum + storedUnitPrice(part) * part.quantity, 0).toFixed(2)}
                                 </div>
                             </div>
                         )}
@@ -372,7 +356,7 @@ export default function OrderCard({ booking, vendorOrder }) {
 
             {/* Price Update Dialog */}
             {showPriceDialog && (
-                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
                     <div className="bg-white rounded-lg p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto">
                         <div className="flex justify-between items-center mb-4">
                             <h3 className="text-lg font-medium" style={{ color: primaryColor }}>Update Parts Pricing</h3>
@@ -414,7 +398,7 @@ export default function OrderCard({ booking, vendorOrder }) {
                                         <th scope="col" className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Part Name</th>
                                         <th scope="col" className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Quantity</th>
                                         <th scope="col" className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Price (₹)</th>
-                                        <th scope="col" className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Discount Price (₹)</th>
+                                        <th scope="col" className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Discount per unit</th>
                                         <th scope="col" className="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Total</th>
                                     </tr>
                                 </thead>
@@ -438,7 +422,7 @@ export default function OrderCard({ booking, vendorOrder }) {
                                                     <div className="flex  gap-1">
                                                         <select
                                                             className="border border-gray-300 rounded-md p-1 text-sm"
-                                                            value={part.discountType || 'amouunt'}
+                                                            value={part.discountType || 'amount'}
                                                             onChange={(e) => handlePriceChange(index, 'discountType', e.target.value)}
                                                         >
                                                             <option value="amount">₹ </option>
@@ -459,12 +443,7 @@ export default function OrderCard({ booking, vendorOrder }) {
                                                         const quantity = part.quantity || 0;
                                                         const price = part.price || 0;
                                                         const discount = part.discountPrice || 0;
-                                                        const discountType = part.discountType || 'flat';
-                                                        const unitDiscount =
-                                                            discountType === 'percentage'
-                                                                ? (price * discount) / 100
-                                                                : discount;
-                                                        const discountedPrice = (price - unitDiscount) * quantity;
+                                                        const discountedPrice = formUnitPrice(part) * quantity;
 
                                                         return (
                                                             <>
@@ -540,7 +519,7 @@ export default function OrderCard({ booking, vendorOrder }) {
                                             <td colSpan="4" className="px-3 py-3 text-sm font-medium text-right text-gray-700">
                                                 Final Payable:
                                             </td>
-                                            <td className="px-3 py-3 text-sm font-bold text-right text-blue-600">
+                                            <td className="px-3 py-3 text-sm font-bold text-right text-amber-600">
                                                 ₹{finalTotal.toFixed(2)}
                                             </td>
                                         </tr>

@@ -1,5 +1,6 @@
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
+import mongoose from 'mongoose';
 import Order from '../Models/orderModel.js';
 import Invoice from '../Models/invoiceModel.js';
 import User from '../Models/userModel.js';
@@ -9,6 +10,8 @@ import {
     getEmployeeRecipient,
     getUserRecipient,
 } from '../services/notificationService.js';
+import { nextNumber } from '../Utils/serialNumber.js';
+import { invoiceLines, withLinePrices } from '../Utils/itemPrice.js';
 import { processReferralCredit, debitReferralWallet, round2 } from '../Utils/referral.js';
 
 // ─── Razorpay instance ────────────────────────────────────────────────────────
@@ -28,6 +31,27 @@ const PHOTO_DELETE_DELAY_MS = 7 * 24 * 60 * 60 * 1000;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+const findOwnOrder = (req) => (mongoose.Types.ObjectId.isValid(req.params.id)
+    ? Order.findOne({ _id: req.params.id, userId: req.user._id })
+    : null);
+
+/**
+ * What was agreed when this Razorpay order was made, or null if it was made for a different order.
+ * The order document only keeps the newest attempt, so an older one is looked up at Razorpay.
+ */
+const paymentTerms = async (order, razorpayOrderId) => {
+    if (razorpayOrderId === order.razorpay?.orderId) {
+        return {
+            referral: order.razorpay.pendingReferralToApply || 0,
+            payable: order.razorpay.pendingOriginalPayable || order.total?.finalPayable || 0,
+        };
+    }
+    const attempt = await getRazorpay().orders.fetch(razorpayOrderId)
+        .catch((e) => { if (e.statusCode >= 400 && e.statusCode < 500) return null; throw e; }); // unknown to Razorpay
+    if (attempt?.notes?.orderId !== String(order._id)) return null;
+    return { referral: Number(attempt.notes.referralToApply) || 0, payable: Number(attempt.notes.originalPayable) || 0 };
+};
+
 const verifyRazorpaySignature = (rzpOrderId, rzpPaymentId, signature) => {
     const body = rzpOrderId + '|' + rzpPaymentId;
     const expectedSignature = crypto
@@ -35,26 +59,6 @@ const verifyRazorpaySignature = (rzpOrderId, rzpPaymentId, signature) => {
         .update(body.toString())
         .digest('hex');
     return expectedSignature === signature;
-};
-
-const generateInvoiceNumber = async () => {
-    const now = new Date();
-    const dd = String(now.getDate()).padStart(2, '0');
-    const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const yy = String(now.getFullYear()).slice(-2);
-    const prefix = `INV-${dd}${mm}${yy}`;
-
-    const latest = await Invoice.findOne({}).sort({ createdAt: -1 }).lean();
-
-    let serial = 1;
-    if (latest?.invoiceNumber) {
-        const parts = latest.invoiceNumber.split('-');
-        if (parts.length === 3) {
-            const n = parseInt(parts[2], 10);
-            if (!isNaN(n)) serial = n + 1;
-        }
-    }
-    return `${prefix}-${String(serial).padStart(3, '0')}`;
 };
 
 /**
@@ -68,7 +72,7 @@ const generateInvoiceNumber = async () => {
  * @param {number} paymentInfo.referralApplied   - wallet amount deducted this transaction
  */
 const createInvoiceFromOrder = async (order, paymentInfo) => {
-    const invoiceNumber = await generateInvoiceNumber();
+    const invoiceNumber = await nextNumber('invoice');
 
     const {
         razorpayPaymentId = null,
@@ -77,31 +81,7 @@ const createInvoiceFromOrder = async (order, paymentInfo) => {
         referralApplied = 0,
     } = paymentInfo;
 
-    // ── Resolve per-item discounts ────────────────────────────────────────────
-    // These are discounts the admin set per service / part at invoice-generation time.
-    // We surface them verbatim from the order so the invoice reflects them faithfully.
-    const partsUsed = (order.partsUsed || []).map(p => ({
-        partName: p.partName,
-        quantity: p.quantity,
-        price: p.price,
-        // discountPrice: price after per-item discount (0 = no discount)
-        discountPrice: p.discountPrice ?? 0,
-        discountType: p.discountType ?? '',
-        // Effective line total for transparency
-        effectivePrice: (p.discountPrice > 0 && p.discountPrice < p.price)
-            ? p.discountPrice
-            : p.price,
-    }));
-
-    const serviceProvided = (order.serviceProvided || []).map(s => ({
-        serviceName: s.serviceName,
-        quantity: s.quantity,
-        price: s.price,
-        discountPrice: s.discountPrice ?? 0,
-        effectivePrice: (s.discountPrice > 0 && s.discountPrice < s.price)
-            ? s.discountPrice
-            : s.price,
-    }));
+    const { partsUsed, serviceProvided } = invoiceLines(order);
 
     // ── Bill-level referral discount (applied by admin at invoice-gen time) ───
     // This already lives in order.total.referralDiscount after the admin generates
@@ -262,7 +242,8 @@ const sendPaymentNotifications = async (order, invoice) => {
 export const createRazorpayOrder = async (req, res) => {
     try {
         const { useReferralBalance } = req.body;
-        const order = await Order.findById(req.params.id);
+        // Only the customer who owns the order can pay for it (their wallet may be used).
+        const order = await findOwnOrder(req);
 
         if (!order) {
             return res.status(404).json({ success: false, message: 'Order not found.' });
@@ -378,6 +359,7 @@ export const createRazorpayOrder = async (req, res) => {
             razorpayOrderId: rzpOrder.id,
             amount: amountInPaise,
             currency: 'INR',
+            keyId: process.env.RAZORPAY_API_KEY,   // public half, for the app's checkout
             referralApplied: referralToApply,
         });
 
@@ -400,14 +382,32 @@ export const verifyPaymentAndGenerateInvoice = async (req, res) => {
 
     const isValid = verifyRazorpaySignature(razorpay_order_id, razorpay_payment_id, razorpay_signature);
     if (!isValid) {
-        await Order.findByIdAndUpdate(orderId, { 'razorpay.hadFailedAttempt': true });
+        if (mongoose.Types.ObjectId.isValid(orderId)) {
+            await Order.updateOne({ _id: orderId, userId: req.user._id }, { 'razorpay.hadFailedAttempt': true });
+        }
         return res.status(400).json({ success: false, message: 'Invalid payment signature.' });
     }
 
     try {
-        const order = await Order.findOneAndUpdate(
+        const owned = await findOwnOrder(req);
+        if (!owned) return res.status(404).json({ success: false, message: 'Order not found.' });
+
+        // The signature only proves that a payment is real. It must also be a payment for THIS order.
+        let terms = null;
+        if (owned.paymentStatus !== 'paid') {
+            if (owned.status !== 'Invoice Generated') {
+                return res.status(400).json({ success: false, message: 'This order is not ready for payment.' });
+            }
+            terms = await paymentTerms(owned, razorpay_order_id);
+            if (!terms) {
+                return res.status(400).json({ success: false, message: 'This payment belongs to a different order.' });
+            }
+        }
+
+        const order = terms && await Order.findOneAndUpdate(
             {
                 _id: orderId,
+                status: 'Invoice Generated',
                 paymentStatus: { $ne: 'paid' },
             },
             {
@@ -437,8 +437,8 @@ export const verifyPaymentAndGenerateInvoice = async (req, res) => {
         }
 
         // ── Resolve referral wallet deduction ─────────────────────────────────
-        const referralToApply = order.razorpay?.pendingReferralToApply || 0;
-        const originalPayable = order.razorpay?.pendingOriginalPayable || order.total?.finalPayable || 0;
+        const referralToApply = terms.referral;
+        const originalPayable = terms.payable;
 
         // amountPaid via Razorpay = originalPayable - referralToApply
         const razorpayAmountPaid = Math.max(0, originalPayable - referralToApply);
@@ -658,6 +658,9 @@ export const razorpayWebhook = async (req, res) => {
 // ────────────────────────────────────────────────────────────────────────────────
 export const getInvoiceByOrder = async (req, res) => {
     try {
+        if (!await findOwnOrder(req)) {
+            return res.status(404).json({ success: false, message: 'Order not found.' });
+        }
         const invoice = await Invoice.findOne({ orderId: req.params.id })
             .populate('orderId', 'orderId status')
             .lean();
@@ -666,7 +669,7 @@ export const getInvoiceByOrder = async (req, res) => {
             return res.status(404).json({ success: false, message: 'Invoice not found for this order.' });
         }
 
-        return res.status(200).json({ success: true, invoice });
+        return res.status(200).json({ success: true, invoice: withLinePrices(invoice) });
     } catch (error) {
         console.error('Error fetching invoice:', error);
         return res.status(500).json({ success: false, message: 'Failed to fetch invoice.' });

@@ -13,6 +13,9 @@ export const vendorSlice = createSlice({
         setVendor: (state, action) => {
             state.vendors = action.payload;
         },
+        updateVendor: (state, action) => {
+            state.vendors = state.vendors.map((v) => (v._id === action.payload._id ? action.payload : v));
+        },
         setLoading: (state, action) => {
             state.loading = action.payload;
         },
@@ -22,5 +25,5 @@ export const vendorSlice = createSlice({
     },
 });
 
-export const { setVendor, setLoading, setError } = vendorSlice.actions;
+export const { setVendor, updateVendor, setLoading, setError } = vendorSlice.actions;
 export default vendorSlice.reducer; // Corrected export

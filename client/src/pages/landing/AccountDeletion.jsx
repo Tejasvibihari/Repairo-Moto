@@ -15,10 +15,10 @@ export default function AccountDeletion() {
 
     const findAccount = async () => {
         setMessage('');
-        if (!email) { setMessage('Please enter your email'); setMessageType('error'); return; }
+        if (!email.trim() || !password) { setMessage('Please enter your e-mail and password'); setMessageType('error'); return; }
         setLoading(true);
         try {
-            const res = await axiosClient.post('/api/user/account/find', { email });
+            const res = await axiosClient.post('/api/user/account/find', { email: email.trim(), password });
             if (res.data.user?.needsSupport) {
                 setMessage('This account has been suspended by Repairo Moto. Please contact support.');
                 setMessageType('error');
@@ -27,7 +27,6 @@ export default function AccountDeletion() {
             setUser(res.data.user);
             setAction(res.data.user?.status === 'suspended' ? 'reactivate' : 'deactivate');
         } catch (err) {
-            console.log(err);
             setMessage(err.response?.data?.message || err.message || 'Unable to find account');
             setMessageType('error');
         } finally { setLoading(false); }
@@ -195,6 +194,21 @@ export default function AccountDeletion() {
                                 />
                             </div>
 
+                            {/* Password */}
+                            <div>
+                                <label className="block font-syne text-[11px] font-semibold tracking-[0.12em] uppercase text-zinc-500 mb-2.5">
+                                    Password
+                                </label>
+                                <input
+                                    type="password"
+                                    placeholder="Enter your password"
+                                    value={password}
+                                    onChange={e => setPassword(e.target.value)}
+                                    onKeyDown={e => e.key === 'Enter' && findAccount()}
+                                    className="w-full bg-zinc-800/60 border border-white/8 rounded-[13px] px-4 py-3.5 text-[15px] text-zinc-100 placeholder-zinc-600 outline-none transition-all duration-200 focus:border-[#e2a731]/50 focus:ring-2 focus:ring-[#e2a731]/10"
+                                />
+                            </div>
+
                             <button
                                 onClick={findAccount}
                                 disabled={loading}
@@ -230,20 +244,6 @@ export default function AccountDeletion() {
                                     <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
                                     {user.status}
                                 </span>
-                            </div>
-
-                            {/* Password */}
-                            <div>
-                                <label className="block font-syne text-[11px] font-semibold tracking-[0.12em] uppercase text-zinc-500 mb-2.5">
-                                    Confirm password
-                                </label>
-                                <input
-                                    type="password"
-                                    placeholder="Enter your password"
-                                    value={password}
-                                    onChange={e => setPassword(e.target.value)}
-                                    className="w-full bg-zinc-800/60 border border-white/8 rounded-[13px] px-4 py-3.5 text-[15px] text-zinc-100 placeholder-zinc-600 outline-none transition-all duration-200 focus:border-[#e2a731]/50 focus:ring-2 focus:ring-[#e2a731]/10"
-                                />
                             </div>
 
                             {/* Action options */}

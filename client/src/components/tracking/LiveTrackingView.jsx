@@ -72,6 +72,7 @@ export default function LiveTrackingView() {
         return () => clearInterval(t);
     }, []);
 
+    const [mapFailed, setMapFailed] = useState(false);
     const located = useMemo(() => mechanics.filter((m) => m.lat != null && m.lng != null), [mechanics]);
 
     // create the map once
@@ -86,6 +87,10 @@ export default function LiveTrackingView() {
             L.control.zoom({ position: "bottomright" }).addTo(map);
             mapRef.current = map;
             setMapReady(true);
+        }).catch(() => {
+            // Remove the failed script, so opening the page again tries again
+            document.getElementById("leaflet-js")?.remove();
+            if (!cancelled) setMapFailed(true);
         });
         return () => {
             cancelled = true;
@@ -145,6 +150,9 @@ export default function LiveTrackingView() {
 
             {/* list */}
             <aside className="lg:w-80 w-full lg:h-full max-h-64 lg:max-h-none overflow-y-auto flex flex-col gap-2">
+                {mapFailed && (
+                    <div className="p-3 rounded-lg bg-red-50 text-red-700 text-xs border border-red-200">The map could not be loaded. Check your internet connection and open this page again.</div>
+                )}
                 {error && !connected && (
                     <div className="p-3 rounded-lg bg-red-50 text-red-700 text-xs border border-red-200">{error}</div>
                 )}

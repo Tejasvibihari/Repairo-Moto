@@ -2,7 +2,7 @@ import ShopStatusPage from './pages/dashboard/ShopStatusPage';
 import BookingSlots from './pages/dashboard/BookingSlots';
 import ManageServices from './pages/dashboard/ManageServices';
 import React from 'react'
-import { BrowserRouter, Routes, Route } from "react-router-dom"
+import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom"
 
 
 import Home from './pages/landing/Home';
@@ -11,7 +11,7 @@ import Sidebar from './components/ui/Sidebar';
 import BikeModel from './pages/dashboard/BikeModel';
 import ManageEmployee from './pages/dashboard/ManageEmployee';
 
-import AddBlog from './pages/dashboard/AddBlog';
+import BlogForm from './components/BlogForm';
 import ManageBlog from './pages/dashboard/ManageBlog';
 import ManageVendor from './pages/dashboard/ManageVendor';
 import AdminSignIn from './pages/auth/AdminSignIn';
@@ -40,12 +40,7 @@ import VendorSignIn from './pages/auth/VendorSignIn';
 import EmployeeSidebar from './components/ui/EmployeeSidebar';
 import VendorSidebar from './components/ui/VendorSidebar';
 import EmployeeBikeModel from './pages/employee/EmployeeBikeModel';
-import EmployeeManageOrder from './pages/employee/EmployeeManageOrder';
-import EmployeeManageVendor from './pages/employee/EmployeeManageVendor';
-import EmployeeAddBlog from './pages/employee/EmployeeAddBlog';
-import EmployeeManageBlog from './pages/employee/EmployeeManageBlog';
 import EmployeeManageQr from './pages/employee/EmployeeManageQr';
-import EmployeeInvoice from './pages/employee/EmployeeInvoice';
 import AboutUs from './pages/landing/AboutUs';
 import Blog from './pages/landing/Blog';
 import Careers from './pages/landing/Careers';
@@ -59,6 +54,7 @@ import GenerateInvoiceForm from './components/GenerateInvoiceForm';
 import InvoiceTemplate from './components/InvoiceTemplate';
 import Terms from './pages/landing/Terms';
 import ReferralEarning from './pages/landing/ReferralEarning';
+import NotFound from './pages/landing/NotFound';
 import PrivacyPolicy from './pages/landing/PrivacyPolicy';
 import RefundPolicy from './pages/landing/RefundPolicy';
 import WarrantyPolicy from './pages/landing/WarrantyPolicy';
@@ -71,8 +67,6 @@ import DataDeletionPolicy from './pages/landing/DataDeletionPolicy';
 import CookiePolicy from './pages/landing/CookiePolicy';
 import AccountDeletion from './pages/landing/AccountDeletion';
 import AllUser from './pages/dashboard/AllUser';
-import EmployeeAllUser from './pages/employee/EmployeeAllUser';
-import EmployeeEditBlog from './pages/employee/EmployeeEditBlog';
 import EmployeeDetail from './pages/dashboard/EmployeeDetail';
 import ForgotPassword from './pages/auth/ForgotPassword';
 import ResetPassword from './pages/auth/ResetPassword';
@@ -194,19 +188,12 @@ export default function App() {
               </EmployeePrivateRoute>
             }
           />
-          <Route
-            path='/employee/manage-order'
-            element={
-              <EmployeePrivateRoute>
-                <EmployeeSidebar><EmployeeManageOrder /></EmployeeSidebar>
-              </EmployeePrivateRoute>
-            }
-          />
+          <Route path='/employee/manage-order' element={<Navigate to='/employee/manager-orders' replace />} />
           <Route
             path='/employee/manage-vendor'
             element={
               <EmployeePrivateRoute>
-                <EmployeeSidebar><EmployeeManageVendor /></EmployeeSidebar>
+                <EmployeeSidebar><ManageVendor /></EmployeeSidebar>
               </EmployeePrivateRoute>
             }
           />
@@ -214,7 +201,7 @@ export default function App() {
             path='/employee/add-blog'
             element={
               <EmployeePrivateRoute>
-                <EmployeeSidebar><EmployeeAddBlog /></EmployeeSidebar>
+                <EmployeeSidebar><BlogForm /></EmployeeSidebar>
               </EmployeePrivateRoute>
             }
           />
@@ -222,7 +209,7 @@ export default function App() {
             path='/employee/edit-blog/:id'
             element={
               <EmployeePrivateRoute>
-                <EmployeeSidebar><EmployeeEditBlog /></EmployeeSidebar>
+                <EmployeeSidebar><BlogForm /></EmployeeSidebar>
               </EmployeePrivateRoute>
             }
           />
@@ -230,7 +217,7 @@ export default function App() {
             path='/employee/manage-blog'
             element={
               <EmployeePrivateRoute>
-                <EmployeeSidebar><EmployeeManageBlog /></EmployeeSidebar>
+                <EmployeeSidebar><ManageBlog /></EmployeeSidebar>
               </EmployeePrivateRoute>
             }
           />
@@ -246,18 +233,11 @@ export default function App() {
             path='/employee/all-user'
             element={
               <EmployeePrivateRoute>
-                <EmployeeSidebar><EmployeeAllUser /></EmployeeSidebar>
+                <EmployeeSidebar><AllUser /></EmployeeSidebar>
               </EmployeePrivateRoute>
             }
           />
-          <Route
-            path='/employee/invoice'
-            element={
-              <EmployeePrivateRoute>
-                <EmployeeSidebar><EmployeeInvoice /></EmployeeSidebar>
-              </EmployeePrivateRoute>
-            }
-          />
+          <Route path='/employee/invoice' element={<Navigate to='/employee/invoices' replace />} />
 
 
           <Route
@@ -446,10 +426,11 @@ export default function App() {
             path='/add-blog'
             element={
               <PrivateRoute>
-                <Sidebar><AddBlog /></Sidebar>
+                <Sidebar><BlogForm /></Sidebar>
               </PrivateRoute>
             }
           />
+          <Route path='/edit-blog/:id' element={<PrivateRoute><Sidebar><BlogForm /></Sidebar></PrivateRoute>} />
           <Route
             path='/manage-blog'
             element={
@@ -577,6 +558,7 @@ export default function App() {
               </PrivateRoute>
             }
           />
+          <Route path='*' element={<NotFound />} />
         </Routes>
       </BrowserRouter >
     </>

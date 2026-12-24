@@ -6,6 +6,18 @@ import CircularLoading from '../../components/ui/CircularLoading';
 import Heading from '../../components/ui/Heading';
 import DeliveryOrderCard from '../../components/empolyee/DeliveryOrderCard';
 import BookingFilters from '../../components/ui/BookingFilters';
+import { errorMessage } from '../../utils/errorMessage';
+
+const PAGE = 100;
+const loadAll = async (employeeId) => {
+    const orders = [];
+    for (let page = 1, pages = 1; page <= pages; page += 1) {
+        const { data } = await axiosClient.get(`/api/admin/order/getorder/${employeeId}?page=${page}&limit=${PAGE}`);
+        orders.push(...data.data);
+        pages = data.pagination?.totalPages || 1;
+    }
+    return orders;
+};
 
 export default function EmployeeBooking() {
     const employee = useSelector((state) => state.employeeAuth.employee)
@@ -13,49 +25,29 @@ export default function EmployeeBooking() {
     const [bookings, setBookings] = useState([])
     const [filteredBookings, setFilteredBookings] = useState([])
     const [vendors, setVendors] = useState([])
+    const [error, setError] = useState('')
 
-    const handleSaveParts = async (bookingId, updatedParts) => {
-        try {
-            // Send API request to update the parts in backend
-            await axiosClient.put(`/api/admin/order/bookings/${bookingId}/update-parts`, {
-                partsUsed: updatedParts,
-            });
-
-            // Update frontend bookings state
-            setBookings(prevBookings =>
-                prevBookings.map(b =>
-                    b._id === bookingId ? { ...b, partsUsed: updatedParts } : b
-                )
-            );
-
-            // Also update filtered bookings
-            setFilteredBookings(prevBookings =>
-                prevBookings.map(b =>
-                    b._id === bookingId ? { ...b, partsUsed: updatedParts } : b
-                )
-            );
-
-            console.log('Parts updated successfully');
-        } catch (error) {
-            console.error('Error updating parts:', error);
-        }
+    // The card has already saved the parts; show the saved list everywhere
+    const handleSaveParts = (bookingId, partsUsed) => {
+        const update = (list) => list.map((b) => (b._id === bookingId ? { ...b, partsUsed } : b));
+        setBookings(update);
+        setFilteredBookings(update);
     };
 
     useEffect(() => {
         const getAllBookingByEmpId = async () => {
             try {
-                setLoading(true); // Set loading state to true
-                const response = await axiosClient.get(`/api/admin/order/getorder/${employee._id}`); // Use the employee's _id
-                const vendorResponse = await axiosClient.get(`/api/vendor/getallvendor`);
-                if (response.status === 200) {
-                    setBookings(response.data.data); // Update the bookings state with the fetched data
-                    setFilteredBookings(response.data.data); // Initialize filtered bookings with all bookings
-                    setVendors(vendorResponse.data.vendors); // Update the vendors state with the fetched data
-                } else {
-                    console.error("Failed to fetch bookings");
-                }
+                setLoading(true);
+                setError('');
+                const [vendorResponse, orders] = await Promise.all([
+                    axiosClient.get('/api/vendor/getallvendor').catch(() => null),
+                    loadAll(employee._id),
+                ]);
+                setBookings(orders);
+                setFilteredBookings(orders);
+                setVendors(vendorResponse?.data.vendors || []);
             } catch (error) {
-                console.error("Error fetching bookings:", error.response?.data?.message || error.message);
+                setError(errorMessage(error, 'Your orders could not be loaded.'));
             } finally {
                 setLoading(false); // Set loading state to false
             }
@@ -202,8 +194,10 @@ export default function EmployeeBooking() {
             {/* Filter section */}
             <BookingFilters onFilterChange={handleFilterChange} />
 
+            {error && <p role="alert" className="py-6 text-center text-red-600">{error}</p>}
+
             {/* No bookings state */}
-            {filteredBookings.length === 0 && (
+            {!error && filteredBookings.length === 0 && (
                 <div className="text-center py-12">
                     <p className="text-gray-500">No bookings found</p>
                 </div>
@@ -213,8 +207,8 @@ export default function EmployeeBooking() {
             {todayBookings.length > 0 && (
                 <div className="mt-8">
                     <div className="flex items-center mb-4">
-                        <h2 className="text-xl font-bold text-blue-600">Today's Orders</h2>
-                        <div className="ml-3 px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm">
+                        <h2 className="text-xl font-bold text-amber-600">Today's Orders</h2>
+                        <div className="ml-3 px-3 py-1 bg-amber-100 text-amber-800 rounded-full text-sm">
                             {todayBookings.length}
                         </div>
                     </div>

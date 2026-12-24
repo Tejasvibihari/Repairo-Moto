@@ -97,13 +97,13 @@ const VendorSidebar = ({ children }) => {
                 <div className={`absolute bottom-0 border-t border-gray-700 ${isMobile ? 'w-3/4' : (collapsed ? 'w-20' : 'w-64')}`}>
                     <div className="flex items-center p-4 hover:bg-gray-700 cursor-pointer">
                         <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-white font-medium">
-                            JS
+                            {vendor?.firstName?.[0]?.toUpperCase()}{vendor?.lastName?.[0]?.toUpperCase()}
                         </div>
                         {(!collapsed || isMobile) && (
                             <Link to="/vendor/profile">
                                 <div className="ml-3">
                                     <p className="text-sm font-medium font-nunito">{vendor.firstName} {vendor.lastName}</p>
-                                    <p className="text-xs text-gray-400">{vendor.role.toUpperCase()}</p>
+                                    <p className="text-xs text-gray-400">{vendor.role?.toUpperCase()}</p>
                                 </div>
                             </Link>
                         )}
@@ -117,7 +117,7 @@ const VendorSidebar = ({ children }) => {
                 <header className="bg-white shadow-sm">
                     <div className="px-6 py-4 flex items-center justify-between">
                         <h2 className="text-xl font-semibold text-gray-800">
-                            {menuItems.find(item => item.id === currentPath)?.label || 'Dashboard'}
+                            {menuItems.find(item => item.id === currentPath)?.label || (currentPath === 'vendor/profile' ? 'Profile' : 'Dashboard')}
                         </h2>
 
                         {/* Notifications + Mobile Menu Toggle */}

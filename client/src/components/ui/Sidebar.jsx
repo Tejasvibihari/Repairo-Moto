@@ -54,6 +54,9 @@ const Sidebar = ({ children }) => {
         { section: 'Settings', id: 'app-version', path: '/app-version', label: 'App Version', icon: <Smartphone size={18} /> },
     ];
 
+    // Pages opened from another page
+    const PAGE_TITLES = { 'admin-profile': 'Profile', 'employee-detail': 'Employee Details', 'detail-manage-referral': 'Referral Details', 'edit-blog': 'Edit Blog', 'generate-invoice-form': 'Generate Invoice' };
+
     const sections = [...new Set(menuItems.map((item) => item.section))];
 
     const handleNavigation = (path) => {
@@ -238,7 +241,7 @@ const Sidebar = ({ children }) => {
                             )}
 
                             <h2 className="text-lg font-semibold text-gray-800">
-                                {menuItems.find(item => item.id === currentPath || item.id === rootSegment)?.label || 'Dashboard'}
+                                {menuItems.find(item => item.id === currentPath || item.id === rootSegment)?.label || PAGE_TITLES[rootSegment] || 'Dashboard'}
                             </h2>
                         </div>
 

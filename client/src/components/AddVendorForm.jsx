@@ -4,8 +4,66 @@ import { Store, User, Phone, Mail, MapPin, Building, Hash, Upload, CheckCircle }
 import axiosClient from '../service/axiosClient';
 import AlertSnackBar from './ui/AlertSnackBar';
 import CircularLoading from './ui/CircularLoading';
+import NewPasswordDialog from './NewPasswordDialog';
+import { errorMessage } from '../utils/errorMessage';
 import { useDispatch } from 'react-redux';
 import { setVendor } from '../app/slice/vendorSlice';
+
+const InputField = ({ icon: Icon, label, name, type = "text", placeholder, required = true, value, onChange }) => (
+    <div className="space-y-2">
+        <label className="text-gray-800 font-medium text-sm flex items-center gap-2">
+            <Icon className="w-4 h-4 text-primary" />
+            {label}
+            {required && <span className="text-red-500">*</span>}
+        </label>
+        <div className="relative">
+            <input
+                type={type}
+                name={name}
+                value={value}
+                onChange={onChange}
+                className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none transition-all duration-200 bg-white hover:border-gray-300"
+                required={required}
+                placeholder={placeholder}
+            />
+        </div>
+    </div>
+);
+
+const FileUploadField = ({ fileName, onChange }) => (
+    <div className="space-y-2">
+        <label className="text-gray-800 font-medium text-sm flex items-center gap-2">
+            <Upload className="w-4 h-4 text-primary" />
+            Profile Image
+        </label>
+        <div className="relative">
+            <input
+                type="file"
+                name="profileImage"
+                onChange={onChange}
+                className="hidden"
+                id="profileImage"
+                accept="image/*"
+            />
+            <label
+                htmlFor="profileImage"
+                className="w-full px-4 py-3 border-2 border-dashed border-gray-300 rounded-lg cursor-pointer hover:border-primary hover:bg-primary/5 transition-all duration-200 flex items-center justify-center gap-2 text-gray-600"
+            >
+                {fileName ? (
+                    <>
+                        <CheckCircle className="w-5 h-5 text-green-500" />
+                        <span className="text-sm font-medium text-green-700">{fileName}</span>
+                    </>
+                ) : (
+                    <>
+                        <Upload className="w-5 h-5" />
+                        <span className="text-sm">Choose profile image</span>
+                    </>
+                )}
+            </label>
+        </div>
+    </div>
+);
 
 export default function AddVendorForm() {
     const [formData, setFormData] = useState({
@@ -23,6 +81,7 @@ export default function AddVendorForm() {
         profileImage: null,
     });
     const [loading, setLoading] = useState(false);
+    const [newAccount, setNewAccount] = useState(null);
     const [snackBarOpen, setSnackBarOpen] = useState(false);
     const [snackBarMessage, setSnackBarMessage] = useState('');
     const [snackBarSeverity, setSnackBarSeverity] = useState('success');
@@ -58,9 +117,7 @@ export default function AddVendorForm() {
                 }
             )
             dispatch(setVendor(response.data.vendor));
-            setSnackBarMessage(response.data.message);
-            setSnackBarSeverity('success');
-            setSnackBarOpen(true);
+            setNewAccount({ name: `${formData.firstName} ${formData.lastName}`, email: formData.email, password: response.data.generatedPassword });
             setLoading(false)
             setFormData({
                 firstName: '',
@@ -78,8 +135,7 @@ export default function AddVendorForm() {
             })
             setFileName('');
         } catch (error) {
-            console.log(error)
-            setSnackBarMessage(error.message);
+            setSnackBarMessage(errorMessage(error, 'The vendor could not be added.'));
             setSnackBarSeverity("error");
             setSnackBarOpen(true)
             setLoading(false)
@@ -93,62 +149,6 @@ export default function AddVendorForm() {
         setSnackBarOpen(false);
     }
 
-    const InputField = ({ icon: Icon, label, name, type = "text", placeholder, required = true, value, onChange }) => (
-        <div className="space-y-2">
-            <label className="text-gray-800 font-medium text-sm flex items-center gap-2">
-                <Icon className="w-4 h-4 text-primary" />
-                {label}
-                {required && <span className="text-red-500">*</span>}
-            </label>
-            <div className="relative">
-                <input
-                    type={type}
-                    name={name}
-                    value={value}
-                    onChange={onChange}
-                    className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none transition-all duration-200 bg-white hover:border-gray-300"
-                    required={required}
-                    placeholder={placeholder}
-                />
-            </div>
-        </div>
-    );
-
-    const FileUploadField = () => (
-        <div className="space-y-2">
-            <label className="text-gray-800 font-medium text-sm flex items-center gap-2">
-                <Upload className="w-4 h-4 text-primary" />
-                Profile Image
-            </label>
-            <div className="relative">
-                <input
-                    type="file"
-                    name="profileImage"
-                    onChange={handleFileChange}
-                    className="hidden"
-                    id="profileImage"
-                    accept="image/*"
-                />
-                <label
-                    htmlFor="profileImage"
-                    className="w-full px-4 py-3 border-2 border-dashed border-gray-300 rounded-lg cursor-pointer hover:border-primary hover:bg-primary/5 transition-all duration-200 flex items-center justify-center gap-2 text-gray-600"
-                >
-                    {fileName ? (
-                        <>
-                            <CheckCircle className="w-5 h-5 text-green-500" />
-                            <span className="text-sm font-medium text-green-700">{fileName}</span>
-                        </>
-                    ) : (
-                        <>
-                            <Upload className="w-5 h-5" />
-                            <span className="text-sm">Choose profile image</span>
-                        </>
-                    )}
-                </label>
-            </div>
-        </div>
-    );
-
     return (
         <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 p-4">
             <AlertSnackBar
@@ -157,6 +157,8 @@ export default function AddVendorForm() {
                 severity={snackBarSeverity}
                 onClose={handleCloseSnackBar}
             />
+
+            <NewPasswordDialog account={newAccount} onClose={() => setNewAccount(null)} />
 
             <div className="max-w-4xl mx-auto">
                 <Heading heading={"Add Vendor"} />
@@ -306,7 +308,7 @@ export default function AddVendorForm() {
                                 <Upload className="w-5 h-5 text-primary" />
                                 Profile Image
                             </h3>
-                            <FileUploadField />
+                            <FileUploadField fileName={fileName} onChange={handleFileChange} />
                         </div>
 
                         {/* Submit Button */}

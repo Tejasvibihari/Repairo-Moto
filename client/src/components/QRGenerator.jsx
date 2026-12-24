@@ -21,7 +21,6 @@ const QRGenerator = ({ text, requireApproval = true }) => {
         const getUser = async () => {
             try {
                 const response = await axiosClient.get(`/api/user/get-user-by-id/${profile?._id}`)
-                console.log(response.data.user);
                 setUser(response.data.user);
             } catch (error) {
                 console.error("Error fetching user data:", error);
@@ -80,7 +79,7 @@ const QRGenerator = ({ text, requireApproval = true }) => {
 
             <div className="bg-white rounded-xl shadow-lg p-6 max-w-sm mx-auto">
                 <div className="flex items-center justify-center mb-4">
-                    <div className="bg-blue-50 text-primary font-bold px-4 py-2 rounded-full">
+                    <div className="bg-amber-50 text-primary font-bold px-4 py-2 rounded-full">
                         QR Code Generator
                     </div>
                 </div>
@@ -88,7 +87,7 @@ const QRGenerator = ({ text, requireApproval = true }) => {
                 <div className="flex justify-center">
                     <div
                         ref={qrRef}
-                        className="bg-gradient-to-br from-blue-50 to-indigo-50 p-4 rounded-xl"
+                        className="bg-gradient-to-br from-amber-50 to-amber-50 p-4 rounded-xl"
                     >
                         {text ? (
                             isApproved ? (
@@ -110,7 +109,7 @@ const QRGenerator = ({ text, requireApproval = true }) => {
                             )
                         ) : (
                             <div className="flex flex-col items-center justify-center h-48 w-48 border-2 border-dashed border-primary rounded-lg">
-                                <QrCode size={64} className="text-blue-300 mb-2" />
+                                <QrCode size={64} className="text-amber-300 mb-2" />
                                 <p className="text-sm text-gray-400 text-center">
                                     Enter text to generate QR code
                                 </p>
@@ -129,7 +128,7 @@ const QRGenerator = ({ text, requireApproval = true }) => {
                                 onClick={handleCopy}
                                 disabled={!isApproved}
                                 className={`absolute right-2 p-1 transition-colors ${isApproved
-                                    ? "text-gray-400 hover:text-blue-500"
+                                    ? "text-gray-400 hover:text-amber-500"
                                     : "text-gray-300 cursor-not-allowed"
                                     }`}
                                 aria-label="Copy to clipboard"

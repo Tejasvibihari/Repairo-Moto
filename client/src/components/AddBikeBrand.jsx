@@ -7,6 +7,7 @@ import AlertSnackBar from './ui/AlertSnackBar.jsx';
 import { useDispatch, useSelector } from 'react-redux';
 import { setBrands, setLoading } from '../app/slice/brandSlice.js';
 import Heading from './ui/Heading.jsx';
+import { errorMessage } from '../utils/errorMessage';
 
 export default function AddBikeBrand() {
     const dispatch = useDispatch();
@@ -29,8 +30,7 @@ export default function AddBikeBrand() {
             setBrand(''); // Clear the model input after submission
 
         } catch (error) {
-            console.log(error);
-            setSnackBarMessage(error.message); // Set the message to display in the Snackbar
+            setSnackBarMessage(errorMessage(error, 'The brand could not be added.'));
             setSnackBarSeverity("error"); // Set the message to display in the Snackbar
             setSnackBarOpen(true);
             dispatch(setLoading(false)); // Stop loading state

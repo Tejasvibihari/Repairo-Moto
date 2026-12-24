@@ -38,23 +38,30 @@ export default function ManageOrder() {
     const [page, setPage] = useState(1);
     const [limit, setLimit] = useState(10);
 
+    const filterParams = useCallback((params) => {
+        const query = new URLSearchParams(params);
+        Object.entries(filters).forEach(([key, value]) => {
+            if (value && value.trim() !== '') query.append(key, value);
+        });
+        return query.toString();
+    }, [filters]);
+
+    // All pages of the current filters, for the Excel export
+    const fetchAllOrders = async () => {
+        const all = [];
+        for (let p = 1, pages = 1; p <= pages; p += 1) {
+            const { data } = await axiosClient.get(`/api/admin/order/getallorder?${filterParams({ page: p, limit: 200 })}`);
+            all.push(...data.data);
+            pages = data.pagination.totalPages;
+        }
+        return all;
+    };
+
     // Fetch orders with current filters, pagination, sorting
     const fetchOrders = useCallback(async () => {
         setLoading(true);
         try {
-            // Build query params
-            const params = new URLSearchParams();
-            params.append('page', page);
-            params.append('limit', limit);
-
-            // Add filters if they have value
-            Object.entries(filters).forEach(([key, value]) => {
-                if (value && value.trim() !== '') {
-                    params.append(key, value);
-                }
-            });
-
-            const response = await axiosClient.get(`/api/admin/order/getallorder?${params.toString()}`);
+            const response = await axiosClient.get(`/api/admin/order/getallorder?${filterParams({ page, limit })}`);
             // Expected response: { success: true, data: orders, pagination: {...} }
             if (response.data.success) {
                 setOrders(response.data.data);
@@ -84,7 +91,7 @@ export default function ManageOrder() {
         } finally {
             setLoading(false);
         }
-    }, [page, limit, filters]);
+    }, [page, limit, filterParams]);
 
     // Refetch when page, limit, or filters change
     useEffect(() => {
@@ -155,7 +162,7 @@ export default function ManageOrder() {
                         <p className="text-gray-500 text-lg">No orders found</p>
                         <button
                             onClick={handleClearFilters}
-                            className="mt-3 text-blue-600 hover:underline"
+                            className="mt-3 text-amber-600 hover:underline"
                         >
                             Clear filters
                         </button>
@@ -163,7 +170,7 @@ export default function ManageOrder() {
                 ) : (
                     <>
                         {/* Orders Table */}
-                        <OrderTable orders={orders} onRefresh={fetchOrders} />
+                        <OrderTable orders={orders} onRefresh={fetchOrders} fetchAll={fetchAllOrders} firstNumber={(page - 1) * limit + 1} />
 
                         {/* Pagination */}
                         <div className="mt-6">

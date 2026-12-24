@@ -1,11 +1,10 @@
 import { useState, useEffect } from 'react';
+import { storedUnitPrice } from '../../utils/orderHelpers';
 import { DollarSign, TrendingUp, Calendar, CreditCard, IndianRupee } from 'lucide-react';
 
 export default function VendorRevenueCard({ orders = [] }) {
     const [currentMonthRevenue, setCurrentMonthRevenue] = useState(0);
     const [orderCount, setOrderCount] = useState(0);
-    const [percentChange, setPercentChange] = useState(0);
-    console.log(orders.length)
     useEffect(() => {
         if (!orders || orders.length === 0) return;
 
@@ -29,12 +28,11 @@ export default function VendorRevenueCard({ orders = [] }) {
             if (order.partsUsed && Array.isArray(order.partsUsed)) {
                 order.partsUsed.forEach(part => {
                     // Calculate revenue (price - discount) * quantity
-                    const partRevenue = (part.price - (part.discountPrice || 0)) * part.quantity;
+                    const partRevenue = storedUnitPrice(part) * part.quantity;
                     totalRevenue += partRevenue;
                 });
             }
         });
-        // ...existing code...
 
 
         // Set the current month revenue
@@ -45,7 +43,6 @@ export default function VendorRevenueCard({ orders = [] }) {
 
         // Calculate percent change from previous month (mock data for now)
         // In a real app, you would calculate this based on previous month's data
-        // setPercentChange(12.5);
     }, [orders]);
 
     // Format number as currency
@@ -88,10 +85,6 @@ export default function VendorRevenueCard({ orders = [] }) {
                                 <line x1="70" y1="100" x2="100" y2="70" stroke={scheme.secondaryColor} strokeWidth="1" />
 
                                 {/* Currency symbols */}
-                                <text x="20" y="50" fontSize="12" fill={scheme.secondaryColor} opacity="0.5">₹</text>
-                                <text x="70" y="30" fontSize="14" fill={scheme.secondaryColor} opacity="0.5">₹</text>
-                                <text x="40" y="80" fontSize="16" fill={scheme.secondaryColor} opacity="0.5">₹</text>
-                                <text x="85" y="65" fontSize="10" fill={scheme.secondaryColor} opacity="0.5">₹</text>
                             </pattern>
                         </defs>
                         <rect width="100%" height="100%" fill="url(#revenuePattern)" />
@@ -137,10 +130,6 @@ export default function VendorRevenueCard({ orders = [] }) {
                                     <span className="text-sm">{orderCount} Orders</span>
                                 </div>
 
-                                {/* <div className="flex items-center bg-white/20 px-2 py-0.5 rounded-md">
-                                    <TrendingUp size={14} className="mr-1" />
-                                    <span className="text-xs font-medium">+{percentChange}%</span>
-                                </div> */}
                             </div>
                         </div>
                     </div>

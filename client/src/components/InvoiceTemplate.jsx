@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Printer } from 'lucide-react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
+import { errorMessage } from '../utils/errorMessage';
 import axiosClient from '../service/axiosClient';
 import InvoiceSheet from './invoice/InvoiceSheet';
 import { invoiceFromOrder } from '../utils/invoiceHtml';
@@ -15,6 +16,7 @@ const InvoiceTemplate = () => {
   const sheetRef = useRef(null);
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [problem, setProblem] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -24,8 +26,12 @@ const InvoiceTemplate = () => {
         const response = await axiosClient.get(`/api/admin/order/employee/getorderbyid/${id}`);
         if (!cancelled) setOrder(response.data?.order || response.data?.data || response.data);
       } catch (error) {
-        console.log(error);
-        if (!cancelled) setOrder(null);
+        if (!cancelled) {
+          setOrder(null);
+          setProblem(error.response?.status === 401
+            ? 'Please sign in to see this invoice.'
+            : errorMessage(error, 'This invoice could not be found.'));
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -40,7 +46,13 @@ const InvoiceTemplate = () => {
   }
 
   if (!invoice) {
-    return <div className="flex justify-center items-center h-screen">Invoice data not found</div>;
+    return (
+      <div className="flex h-screen flex-col items-center justify-center gap-5 bg-gray-50 px-6 text-center">
+        <h1 className="text-2xl font-bold text-secondary">Invoice not available</h1>
+        <p className="max-w-md text-gray-600">{problem || 'This invoice could not be found.'} Customers can open their invoice in the Repairo Moto app.</p>
+        <Link to="/" className="rounded-xl bg-primary px-6 py-3 font-bold text-secondary">Go to the home page</Link>
+      </div>
+    );
   }
 
   return (

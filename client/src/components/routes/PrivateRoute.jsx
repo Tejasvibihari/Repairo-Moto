@@ -1,11 +1,7 @@
-import { useSelector } from "react-redux";
-import { Navigate } from "react-router-dom";
+import RoleRoute from "./RoleRoute";
 
-const PrivateRoute = ({ children }) => {
-    const isAuthenticated = useSelector((state) => state.admin.isAuthenticated)
-    console.log(isAuthenticated)
+const signedIn = (state) => state.admin.isAuthenticated;
 
-    return isAuthenticated ? children : <Navigate to="/admin-sign-in" replace />;
-};
-
-export default PrivateRoute;
+export default function PrivateRoute({ children }) {
+    return <RoleRoute signedIn={signedIn} checkUrl="/api/admin/me" signInPath="/admin-sign-in">{children}</RoleRoute>;
+}

@@ -41,7 +41,7 @@ export default function JobAsssignForm({ id }) {
     const [loading, setLoading] = useState(false);
     const [activeSection, setActiveSection] = useState('customer');
     const [refreshTrigger, setRefreshTrigger] = useState(0);
-    const [paymentStatusLoading, setPaymentStatusLoading] = useState(false);
+    const [paymentChoice, setPaymentChoice] = useState('unpaid');
     const [codLoading, setCodLoading] = useState(false);
 
     const [mechanicDialogOpen, setMechanicDialogOpen] = useState(false);
@@ -90,10 +90,10 @@ export default function JobAsssignForm({ id }) {
             setMechanic(results[1].status === "fulfilled" ? results[1].value.data.employees : []);
             setDelivery(results[2].status === "fulfilled" ? results[2].value.data.employees : []);
             const orderDetail = results[3].status === "fulfilled" ? results[3].value.data : null;
-            console.log(orderDetail);
             if (orderDetail) {
                 setOrderById(orderDetail);
                 setSavedStatus(orderDetail.status || '');
+                setPaymentChoice(orderDetail.paymentStatus === 'paid' ? 'paid' : 'unpaid');
                 setCurrentMechanics(orderDetail.assignedMechanics || []);
             } else {
                 setSnackBarMessage("Failed to fetch order details.");
@@ -191,29 +191,6 @@ export default function JobAsssignForm({ id }) {
         submitStatusUpdate(cleaned);
     };
 
-    const updatePaymentStatus = async () => {
-        try {
-            setPaymentStatusLoading(true);
-            const response = await axiosClient.put(`/api/admin/order/updateStatus/${orderById._id}`, {
-                paymentStatus: orderById.paymentStatus,
-            });
-            if (response.status === 200) {
-                setSnackBarMessage("Payment status updated!");
-                setSnackBarSeverity('success');
-                setSnackBarOpen(true);
-                fetchDetails();
-            } else {
-                throw new Error("Failed");
-            }
-        } catch (error) {
-            setSnackBarMessage(error.response?.data?.message || "Error updating payment status.");
-            setSnackBarSeverity('error');
-            setSnackBarOpen(true);
-        } finally {
-            setPaymentStatusLoading(false);
-        }
-    };
-
     const handleMarkPaidCod = async () => {
         if (!window.confirm('Mark this order as paid via cash? This will generate the invoice and complete the order.')) return;
         try {
@@ -238,6 +215,7 @@ export default function JobAsssignForm({ id }) {
         switch (status) {
             case 'Pending': return { color: 'amber', icon: ClockIcon, label: 'Pending' };
             case 'Mechanic Assigned': return { color: 'indigo', icon: UserCheck, label: 'Mechanic Assigned' };
+            case 'Mechanic Start': return { color: 'purple', icon: Navigation, label: 'Mechanic On The Way' };
             case 'Mechanic Arrived': return { color: 'purple', icon: Navigation, label: 'Mechanic Arrived' };
             case 'In Progress': return { color: 'blue', icon: RefreshCw, label: 'In Progress' };
             case 'Completion Requested': return { color: 'cyan', icon: AlertCircle, label: 'Completion Requested' };
@@ -266,7 +244,13 @@ export default function JobAsssignForm({ id }) {
     const getCustomerEmail = () => orderById.userId?.email || orderById.email || 'N/A';
     const getCustomerPhone = () => orderById.userId?.phone || orderById.contactNo || 'N/A';
 
-    const statusConfig = getStatusConfig(orderById.status);
+    // The other statuses are set by the mechanic's work, the bill and the payment. These match the server's rules.
+    const statusChoices = [...new Set([
+        savedStatus || 'Pending',
+        ...(['Mechanic Assigned', 'Mechanic Start', 'Mechanic Arrived', 'Cancelled'].includes(savedStatus) ? ['Pending'] : []),
+        ...(['Pending', 'Mechanic Assigned', 'Mechanic Start'].includes(savedStatus) ? ['Cancelled'] : []),
+    ])];
+    const statusConfig = getStatusConfig(savedStatus);
     const StatusIcon = statusConfig.icon;
 
     const sections = [
@@ -276,21 +260,22 @@ export default function JobAsssignForm({ id }) {
         { id: 'schedule', label: 'Schedule & Status', icon: Calendar },
     ];
 
-    // Progress bar width calculation based on 7-step flow
+    // Progress bar width calculation based on 9-step flow
     const getProgressWidth = () => {
         const stepMap = {
             'Pending': 1,
             'Mechanic Assigned': 2,
-            'Mechanic Arrived': 3,
-            'In Progress': 4,
-            'Completion Requested': 5,
-            'Work Completed': 6,
-            'Invoice Generated': 7,
-            'Completed': 8,
+            'Mechanic Start': 3,
+            'Mechanic Arrived': 4,
+            'In Progress': 5,
+            'Completion Requested': 6,
+            'Work Completed': 7,
+            'Invoice Generated': 8,
+            'Completed': 9,
             'Cancelled': 0,
         };
         const step = stepMap[orderById.status] || 0;
-        return step === 0 ? '0%' : `${(step / 8) * 100}%`;
+        return step === 0 ? '0%' : `${(step / 9) * 100}%`;
     };
 
     return (
@@ -551,23 +536,18 @@ export default function JobAsssignForm({ id }) {
                                                         onChange={(e) => setOrderById(prev => ({ ...prev, status: e.target.value }))}
                                                         className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-amber-500 focus:border-amber-500"
                                                     >
-                                                        <option value="Pending">Pending</option>
-                                                        <option value="Mechanic Assigned">Mechanic Assigned</option>
-                                                        <option value="Mechanic Arrived">Mechanic Arrived</option>
-                                                        <option value="In Progress">In Progress</option>
-                                                        <option value="Completion Requested">Completion Requested</option>
-                                                        <option value="Work Completed">Work Completed</option>
-                                                        <option value="Invoice Generated">Invoice Generated</option>
-                                                        <option value="Completed">Completed</option>
-                                                        <option value="Cancelled">Cancelled</option>
+                                                        {statusChoices.map((s) => <option key={s} value={s}>{s === 'Mechanic Start' ? 'Mechanic Start (on the way)' : s}</option>)}
                                                     </select>
                                                     <button
                                                         onClick={updateOrderStatus}
-                                                        disabled={loading}
-                                                        className="px-6 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg font-medium transition flex items-center justify-center gap-2"
+                                                        disabled={loading || orderById.status === savedStatus}
+                                                        className="px-6 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg font-medium transition flex items-center justify-center gap-2 disabled:opacity-50"
                                                     >
                                                         {loading ? <CircularLoading size={20} color="white" /> : <><RefreshCw size={16} /> Update Status</>}
                                                     </button>
+                                                    <p className="text-xs text-gray-500">
+                                                        The other steps change by themselves: when a mechanic is assigned, during the work, with the bill and with the payment.
+                                                    </p>
                                                 </div>
                                                 <div className="mt-4 w-full bg-gray-200 rounded-full h-2">
                                                     <div className="h-2 rounded-full bg-amber-500 transition-all" style={{ width: getProgressWidth() }}></div>
@@ -578,35 +558,34 @@ export default function JobAsssignForm({ id }) {
                                                 <h3 className="text-sm font-semibold text-gray-700 mb-4">Payment Controls</h3>
                                                 <div className="space-y-4">
                                                     <div>
-                                                        <label className="block text-sm text-gray-500 mb-1">Payment Status</label>
+                                                        <label htmlFor="paymentStatus" className="block text-sm text-gray-500 mb-1">Payment Status</label>
                                                         <div className="flex gap-2">
                                                             <select
-                                                                value={orderById.paymentStatus || 'unpaid'}
-                                                                onChange={(e) => setOrderById(prev => ({ ...prev, paymentStatus: e.target.value }))}
-                                                                className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-amber-500 focus:border-amber-500"
+                                                                id="paymentStatus"
+                                                                value={paymentChoice}
+                                                                disabled={orderById.paymentStatus === 'paid' || orderById.status !== 'Invoice Generated'}
+                                                                onChange={(e) => setPaymentChoice(e.target.value)}
+                                                                className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:ring-amber-500 focus:border-amber-500 disabled:bg-gray-100"
                                                             >
                                                                 <option value="unpaid">Unpaid</option>
-                                                                <option value="partial">Partially Paid</option>
-                                                                <option value="paid">Paid</option>
+                                                                <option value="paid">Paid in cash</option>
                                                             </select>
                                                             <button
-                                                                onClick={updatePaymentStatus}
-                                                                disabled={paymentStatusLoading}
-                                                                className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg font-medium transition"
+                                                                onClick={handleMarkPaidCod}
+                                                                disabled={codLoading || paymentChoice === orderById.paymentStatus || orderById.status !== 'Invoice Generated'}
+                                                                className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg font-medium transition disabled:opacity-50"
                                                             >
-                                                                {paymentStatusLoading ? <CircularLoading size={16} color="white" /> : 'Update'}
+                                                                {codLoading ? <CircularLoading size={16} color="white" /> : 'Update'}
                                                             </button>
                                                         </div>
+                                                        {orderById.paymentStatus !== 'paid' && (
+                                                            <p className="mt-2 text-xs text-gray-500">
+                                                                {orderById.status === 'Invoice Generated'
+                                                                    ? '“Paid in cash” records the full amount and completes the order. Online payments are recorded by themselves.'
+                                                                    : 'Payment can be recorded after the invoice is generated.'}
+                                                            </p>
+                                                        )}
                                                     </div>
-                                                    {orderById.status === 'Invoice Generated' && orderById.paymentStatus !== 'paid' && (
-                                                        <button
-                                                            onClick={handleMarkPaidCod}
-                                                            disabled={codLoading}
-                                                            className="w-full px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium transition flex items-center justify-center gap-2"
-                                                        >
-                                                            {codLoading ? <CircularLoading size={16} color="white" /> : <><IndianRupee size={16} /> Mark Paid (Cash)</>}
-                                                        </button>
-                                                    )}
                                                     {orderById.paymentStatus === 'paid' && (
                                                         <p className="text-xs text-green-600 flex items-center gap-1"><CheckCircle size={14} /> Payment completed</p>
                                                     )}

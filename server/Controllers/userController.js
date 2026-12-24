@@ -13,12 +13,17 @@ import path from "path";
 import { fileURLToPath } from "url";
 import mongoose from "mongoose";
 import { sendWelcomeEmail } from '../Utils/mailer.js';
-import { looksLikePhone, phoneMatchQuery } from "../Utils/phone.js";
+import { localNumber, looksLikePhone, phoneMatchQuery } from "../Utils/phone.js";
+import { passwordError } from "../Utils/password.js";
+import Vendor from "../Models/vendorModel.js";
+import { can } from "../services/roleService.js";
 import { canSelfReactivate, isSuspended, signUserToken, suspendedBody, userAuthPayload } from "../Utils/userAuth.js";
 import { disconnectUserChat } from "../sockets/chatSocket.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const createUser = async (req, res) => {
     try {
@@ -37,6 +42,12 @@ export const createUser = async (req, res) => {
             pincode,
             businessType
         } = req.body;
+
+        if (!String(firstName || '').trim()) return res.status(400).json({ message: "Please enter your first name." });
+        if (!localNumber(phone)) return res.status(400).json({ message: "Enter a valid 10-digit mobile number." });
+        if (!EMAIL.test(String(email || '').trim())) return res.status(400).json({ message: "Enter a valid e-mail address." });
+        const weak = passwordError(password);
+        if (weak) return res.status(400).json({ message: weak });
 
         // Check for existing user
         const phoneQuery = phoneMatchQuery(phone);   // same number however it was typed (+91, spaces ...)
@@ -187,6 +198,8 @@ export const getAllUser = async (req, res) => {
 };
 
 
+const canSeeCustomers = (user) => ['users.view', 'orders.view', 'invoices.manage'].some((p) => can(user, p));
+
 export const getAllUserByReferralCode = async (req, res) => {
     try {
         const { referalcode } = req.params;
@@ -195,7 +208,17 @@ export const getAllUserByReferralCode = async (req, res) => {
             return res.status(400).json({ success: false, message: "Referral code is required." });
         }
 
-        const users = await User.find({ referredBy: normalizeReferralCode(referalcode) })
+        // Customers, vendors and staff may only list the people who used their OWN code.
+        const code = normalizeReferralCode(referalcode);
+        if (!canSeeCustomers(req.user) && !can(req.user, 'referrals.manage')) {
+            const Model = { User, Employee, Vendor }[req.user.model];
+            const me = Model && await Model.findById(req.user._id).select('referralCode').lean();
+            if (!code || normalizeReferralCode(me?.referralCode) !== code) {
+                return res.status(403).json({ success: false, message: "You can only see your own referrals." });
+            }
+        }
+
+        const users = await User.find({ referredBy: code })
             .select("firstName lastName email profileImage status accountType createdAt referralRewardGranted")
             .sort({ createdAt: -1 })
             .lean();
@@ -212,65 +235,6 @@ export const getAllUserByReferralCode = async (req, res) => {
 };
 
 
-// export const updateUser = async (req, res) => {
-//     try {
-//         const { userId } = req.params;
-//         const {
-//             firstName,
-//             lastName,
-//             phone,
-//             email,
-//             accountType,
-//             businessName,
-//             businessType,
-//             currentPassword,
-//             newPassword,
-//             confirmPassword,
-//         } = req.body;
-
-//         const user = await User.findById(userId);
-//         if (!user) return res.status(404).json({ message: 'User not found' });
-
-//         // 🖼️ Handle Profile Image
-//         if (req.file) {
-//             user.profileImage = `/uploads/profile/${req.file.filename}`;
-//         }
-
-//         // ✏️ Update basic fields
-//         user.firstName = firstName;
-//         user.lastName = lastName;
-//         user.phone = phone;
-//         user.email = email;
-//         user.accountType = accountType;
-//         user.businessName = accountType === 'business' ? businessName : null;
-//         user.businessType = accountType === 'business' ? businessType : null;
-
-//         // 🔐 Password Update
-//         if (currentPassword || newPassword || confirmPassword) {
-//             const isMatch = await bcrypt.compare(currentPassword, user.password);
-//             if (!isMatch) {
-//                 return res.status(400).json({ message: 'Current password is incorrect' });
-//             }
-
-//             if (newPassword !== confirmPassword) {
-//                 return res.status(400).json({ message: 'New password and confirmation do not match' });
-//             }
-
-//             const salt = await bcrypt.genSalt(10);
-//             user.password = await bcrypt.hash(newPassword, salt);
-//         }
-
-//         await user.save();
-
-//         res.status(200).json({ message: 'Profile updated successfully', user });
-
-//     } catch (error) {
-//         console.error(error);
-//         res.status(500).json({ message: 'Server error' });
-//     }
-// };
-
-
 export const getUserById = async (req, res) => {
     try {
         const { userId } = req.params;
@@ -280,9 +244,23 @@ export const getUserById = async (req, res) => {
             return res.status(400).json({ message: 'Invalid user ID' });
         }
 
+        const own = req.user.model === 'User' && String(req.user._id) === userId;
+        const wallet = own || can(req.user, 'referrals.manage');
+        if (!own && !wallet && !canSeeCustomers(req.user)) {
+            // A mechanic, delivery partner or vendor only gets the contact of a customer they are working for.
+            const linked = req.user.model !== 'User' && await Order.exists({
+                userId,
+                $or: [{ mechanicIds: req.user._id }, { deliveryId: req.user._id }, { vendorId: req.user._id }, { 'jobs.employeeId': req.user._id }],
+            });
+            if (!linked) return res.status(403).json({ message: 'You do not have access to this customer.' });
+            const contact = await User.findById(userId).select('firstName lastName phone profileImage accountType');
+            if (!contact) return res.status(404).json({ message: 'User not found' });
+            return res.status(200).json({ message: 'User fetched successfully', user: contact });
+        }
+
         // Fetch user, excluding sensitive fields
         const user = await User.findById(userId)
-            .select('-password -otp -otpExpires -__v -withdrawalRequests');
+            .select(`-password -otp -otpExpires -__v${own ? '' : ' -expoPushToken'}${wallet ? '' : ' -withdrawalRequests'}`);
 
         if (!user) {
             return res.status(404).json({ message: 'User not found' });
@@ -290,14 +268,14 @@ export const getUserById = async (req, res) => {
 
         // Count total orders and bikes for this user (concurrent queries)
         const [totalOrders, totalBikes] = await Promise.all([
-            Order.countDocuments({ userId: userId }),
+            Order.countDocuments({ userId, status: { $in: ['Work Completed', 'Invoice Generated', 'Completed'] } }),
             BikeProfile.countDocuments({ user: userId })
         ]);
 
         res.status(200).json({
             message: 'User fetched successfully',
             user,
-            totalOrders,   // number of orders placed by the user
+            totalOrders,   // repairs done, without pending and cancelled bookings
             totalBikes,    // number of bikes registered by the user
         });
     } catch (error) {
@@ -308,9 +286,6 @@ export const getUserById = async (req, res) => {
 
 
 export const editUser = async (req, res) => {
-    console.log(req.body, "Request body for user edit");
-    console.log(req.user._id, "Request body for user edit");
-
     try {
 
         const {
@@ -330,13 +305,25 @@ export const editUser = async (req, res) => {
             confirmPassword,
         } = req.body;
         let userId = req.user._id;
-        console.log(req.body, "Request body for user edit");
         // Find the user by ID
         const user = await User.findById(userId);
         if (!user) {
             return res.status(404).json({ message: "User not found" });
         }
 
+
+        // Phone: must be a real mobile number that no other customer uses. It is how people sign in,
+        // so changing it means it has to be verified again.
+        if (phone && localNumber(phone) !== localNumber(user.phone)) {
+            const next = localNumber(phone);
+            if (!next) return res.status(400).json({ message: "Enter a valid 10-digit mobile number." });
+            if (await User.exists({ ...phoneMatchQuery(next), _id: { $ne: userId } })) {
+                return res.status(400).json({ message: "This phone number is already used by another account." });
+            }
+            user.phone = next;
+            user.phoneVerified = false;
+            user.phoneVerifiedAt = null;
+        }
 
         // Handle profile image upload
         if (req.file) {
@@ -364,10 +351,15 @@ export const editUser = async (req, res) => {
         // Update basic user fields
         user.firstName = firstName || user.firstName;
         user.lastName = lastName || user.lastName;
-        user.phone = phone || user.phone;
-        user.accountType = accountType || user.accountType;
-        user.businessName = accountType === "business" ? businessName : null;
-        user.businessType = accountType === "business" ? businessType : null;
+        if (accountType === 'personal' || accountType === 'business') user.accountType = accountType;
+        // Left out = unchanged. Only a personal account has no business details.
+        if (user.accountType === 'business') {
+            user.businessName = businessName ?? user.businessName;
+            user.businessType = businessType ?? user.businessType;
+        } else {
+            user.businessName = null;
+            user.businessType = null;
+        }
         user.address = address || user.address;
         user.city = city || user.city;
         user.state = state || user.state;
@@ -387,6 +379,8 @@ export const editUser = async (req, res) => {
             if (newPassword !== confirmPassword) {
                 return res.status(400).json({ message: "New password and confirmation do not match" });
             }
+            const weak = passwordError(newPassword);
+            if (weak) return res.status(400).json({ message: weak });
 
             const salt = await bcrypt.genSalt(10);
             user.password = await bcrypt.hash(newPassword, salt);
@@ -396,12 +390,13 @@ export const editUser = async (req, res) => {
         await user.save();
 
         // Return the updated user (excluding the password)
-        const updatedUser = await User.findById(userId).select("-password");
+        const updatedUser = await User.findById(userId).select("-password -otp -otpExpires");
         res.status(200).json({
             message: "User updated successfully",
             user: updatedUser,
         });
     } catch (error) {
+        if (error?.code === 11000) return res.status(400).json({ message: "This phone number is already used by another account." });
         console.error("Error updating user:", error);
         res.status(500).json({ message: "Internal server error" });
     }
@@ -409,6 +404,7 @@ export const editUser = async (req, res) => {
 
 export const getWithdraHistory = async (req, res) => {
     const { userId } = req.params;
+    if (String(req.user._id) !== String(userId)) return res.status(403).json({ message: "Not allowed" });
     try {
         const user = await User.findById(userId).select("withdrawalRequests");
         if (!user) {
@@ -700,7 +696,7 @@ export const getRatingStatus = async (req, res) => {
     }
 };
 
-// Find user by email (public) - returns minimal info for frontend verification flow
+// Account page on the website: e-mail + password → who it is and which actions are possible
 export const findUserByEmail = async (req, res) => {
     try {
         // Defensive check: ensure req.body exists
@@ -708,22 +704,26 @@ export const findUserByEmail = async (req, res) => {
             return res.status(400).json({ message: 'Invalid request format. Body is required.' });
         }
 
-        const { email } = req.body;
-        if (!email || typeof email !== 'string') {
-            return res.status(400).json({ message: 'Email is required and must be a string' });
+        const { email, password } = req.body;
+        if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
+            return res.status(400).json({ message: 'Please enter your e-mail and password.' });
         }
 
-        const user = await User.findOne({ email }).select('_id firstName lastName email status suspendedBy');
-        if (!user) return res.status(404).json({ message: 'User not found' });
+        // One answer for "no such account" and "wrong password", so this cannot be used to look people up.
+        const user = await User.findOne({ email: email.trim().toLowerCase() })
+            .select('_id firstName lastName email status suspendedBy password');
+        if (!user?.password || !await bcrypt.compare(password, user.password)) {
+            return res.status(401).json({ message: 'E-mail or password is incorrect.' });
+        }
 
-        const { suspendedBy, ...found } = user.toObject();
+        const { suspendedBy, password: _p, ...found } = user.toObject();
         res.status(200).json({
             message: 'User found',
             user: { ...found, needsSupport: isSuspended(user) && !canSelfReactivate(user) },
         });
     } catch (error) {
         console.error('Error in findUserByEmail:', error);
-        res.status(500).json({ message: 'Internal server error', error: error.message });
+        res.status(500).json({ message: 'Internal server error' });
     }
 };
 
@@ -736,15 +736,15 @@ export const accountAction = async (req, res) => {
         }
 
         const { userId, email, password, action } = req.body;
-        if (!userId || !email || !password || !action) {
+        if (!userId || typeof email !== 'string' || typeof password !== 'string' || !password || !action) {
             return res.status(400).json({ message: 'userId, email, password and action are required' });
         }
 
-        const user = await User.findOne({ _id: userId, email });
-        if (!user) return res.status(404).json({ message: 'User not found' });
-
-        const isPasswordValid = await bcrypt.compare(password, user.password);
-        if (!isPasswordValid) return res.status(401).json({ message: 'Invalid password' });
+        const user = mongoose.Types.ObjectId.isValid(userId)
+            ? await User.findOne({ _id: userId, email: email.trim().toLowerCase() }) : null;
+        if (!user?.password || !await bcrypt.compare(password, user.password)) {
+            return res.status(401).json({ message: 'E-mail or password is incorrect.' });
+        }
 
         // Suspended by an admin: no way around it by reactivating, or by deleting and signing up again.
         if (isSuspended(user) && !canSelfReactivate(user)) {

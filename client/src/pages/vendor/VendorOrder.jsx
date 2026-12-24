@@ -15,7 +15,6 @@ export default function VendorOrder() {
                 setLoading(true); // Set loading state to true
                 const response = await axiosClient.get(`/api/admin/order/vendor/${vendor._id}`); // Use the vendor's _id
                 if (response.status === 200) {
-                    console.log("Bookings fetched successfully:", response);
                     const sortedOrders = response.data.data.sort(
                         (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
                     );

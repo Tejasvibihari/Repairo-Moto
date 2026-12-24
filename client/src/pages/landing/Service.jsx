@@ -1,5 +1,6 @@
 // File: Service.jsx
 import { motion } from 'framer-motion';
+import { Link } from 'react-router-dom';
 import Navbar from '../../components/ui/NavBar';
 import BreadCrumbs from '../../components/ui/BreadCrumbs';
 import Footer from '../../components/landing/Footer';
@@ -157,9 +158,9 @@ export default function Services() {
                                 <div className="p-6">
                                     <h4 className="text-xl font-bold mb-3">{service.title}</h4>
                                     <p className="text-gray-600 text-sm mb-5">{service.description}</p>
-                                    <a href="#" className="text-xs font-bold text-gray-700 hover:text-primary tracking-wider uppercase flex items-center">
+                                    <Link to="/contact" className="text-xs font-bold text-gray-700 hover:text-primary tracking-wider uppercase flex items-center">
                                         LEARN MORE <ArrowRight className="ml-1 h-3 w-3" />
-                                    </a>
+                                    </Link>
                                 </div>
                             </motion.div>
                         ))}
@@ -170,7 +171,7 @@ export default function Services() {
             {/* Call to Action */}
             <section className="relative bg-white text-center py-16 px-6 overflow-hidden">
                 <div className="absolute top-0 left-0 w-72 h-72 bg-gradient-to-br from-yellow-400 to-yellow-600 rounded-full blur-3xl opacity-30 -translate-x-1/2 -translate-y-1/2" />
-                <div className="absolute bottom-0 right-0 w-72 h-72 bg-gradient-to-br from-yellow-400 to-puyellow rple-600 rounded-full blur-3xl opacity-30 translate-x-1/3 translate-y-1/3" />
+                <div className="absolute bottom-0 right-0 w-72 h-72 bg-gradient-to-br from-yellow-400 to-yellow-600 rounded-full blur-3xl opacity-30 translate-x-1/3 translate-y-1/3" />
 
                 <div className="container mx-auto px-4">
                     <motion.div

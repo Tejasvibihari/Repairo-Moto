@@ -6,7 +6,7 @@ import React, { useEffect, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
 import AlertSnackBar from './ui/AlertSnackBar';
-import CircularLoading from './ui/CircularLoading';
+import { errorMessage } from '../utils/errorMessage';
 import JobAsssignForm from './JobAsssignForm';
 
 // Mirrors the status enum on the order schema, including the OTP-driven
@@ -15,6 +15,7 @@ import JobAsssignForm from './JobAsssignForm';
 const STATUS_CLASSES = {
     "Pending": "bg-yellow-50 text-yellow-700",
     "Mechanic Assigned": "bg-indigo-50 text-indigo-700",
+    "Mechanic Start": "bg-purple-50 text-purple-700",
     "Mechanic Arrived": "bg-purple-50 text-purple-700",
     "In Progress": "bg-blue-50 text-blue-700",
     "Completion Requested": "bg-cyan-50 text-cyan-700",
@@ -28,10 +29,12 @@ const Transition = React.forwardRef(function Transition(props, ref) {
     return <Slide direction="up" ref={ref} {...props} />;
 });
 
-export default function OrderTable({ orders: initialOrders, onRefresh }) {
+export default function OrderTable({ orders: initialOrders, onRefresh, fetchAll, firstNumber = 1 }) {
     const [open, setOpen] = useState(false);
     const [orderId, setOrderId] = useState(null);
     const [orders, setOrders] = useState(initialOrders);
+    const [exporting, setExporting] = useState(false);
+    const [exportError, setExportError] = useState('');
 
     const handleClickOpen = (id) => {
         setOrderId(id);
@@ -50,8 +53,21 @@ export default function OrderTable({ orders: initialOrders, onRefresh }) {
         setOrders(initialOrders);
     }, [initialOrders]);
 
-    const exportToExcel = () => {
-        const excelData = orders.map((order, index) => ({
+    // Every order that matches the filters, not only the page on screen
+    const exportToExcel = async () => {
+        setExporting(true);
+        setExportError('');
+        try {
+            saveExcel(fetchAll ? await fetchAll() : orders);
+        } catch (error) {
+            setExportError(errorMessage(error, 'The export failed. Please try again.'));
+        } finally {
+            setExporting(false);
+        }
+    };
+
+    const saveExcel = (rows) => {
+        const excelData = rows.map((order, index) => ({
             "S.No": index + 1,
             "Order ID": order.orderId,
             "Name & Phone": `${order.name} (${order.contactNo})`,
@@ -98,16 +114,18 @@ export default function OrderTable({ orders: initialOrders, onRefresh }) {
 
     return (
         <>
+            <AlertSnackBar open={!!exportError} message={exportError} severity="error" onClose={() => setExportError('')} />
             <div className="p-4 border border-gray-200 rounded shadow-sm">
-                <div className="overflow-x-auto overflow-y-auto">
-                    <div className='flex items-end justify-end my-4'>
-                        <button
-                            onClick={exportToExcel}
-                            className="bg-primary text-white px-4 py-2 rounded hover:bg-yellow-600 cursor-pointer transition"
-                        >
-                            Export To Excel
-                        </button>
-                    </div>
+                <div className='flex items-end justify-end my-4'>
+                    <button
+                        onClick={exportToExcel}
+                        disabled={exporting}
+                        className="disabled:opacity-60 bg-primary text-white px-4 py-2 rounded hover:bg-yellow-600 cursor-pointer transition"
+                    >
+                        {exporting ? 'Exporting…' : 'Export To Excel'}
+                    </button>
+                </div>
+                <div className="overflow-x-auto">
                     <table className="min-w-full w-full divide-y overflow-x-auto overflow-y-auto divide-gray-200 text-sm">
                         <thead className="bg-gray-100">
                             <tr>
@@ -122,13 +140,13 @@ export default function OrderTable({ orders: initialOrders, onRefresh }) {
                                 <th className="px-4 py-2 text-left">Parts Used</th>
                                 <th className="px-4 py-2 text-left">Payment Status</th>
                                 <th className="px-4 py-2 text-left">Status</th>
-                                <th className="px-4 py-2 text-end">Actions</th>
+                                <th className="sticky right-0 bg-gray-100 px-4 py-2 text-end">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100">
                             {orders.map((order, index) => (
                                 <tr key={order._id} className="hover:bg-gray-50 border-b border-gray-200">
-                                    <td className="px-3 py-2">{index + 1}</td>
+                                    <td className="px-3 py-2">{firstNumber + index}</td>
                                     <td className="px-3 py-2">{order.orderId}</td>
                                     <td className="px-3 py-2">
                                         <div className="font-medium">{order.name}</div>
@@ -182,7 +200,7 @@ export default function OrderTable({ orders: initialOrders, onRefresh }) {
                                             {order.status}
                                         </span>
                                     </td>
-                                    <td className="px-3 py-2 flex gap-2 flex-wrap justify-end">
+                                    <td className="sticky right-0 bg-white px-3 py-2">
                                         <button onClick={() => handleClickOpen(order._id)} className="flex items-center justify-center bg-primary text-white py-2 rounded-md px-3 cursor-pointer hover:bg-transparent hover:text-primary border border-primary">
                                             <UserPen size={18} className="mr-0 md:mr-2" />
                                             <span className="hidden md:inline">Manage</span>

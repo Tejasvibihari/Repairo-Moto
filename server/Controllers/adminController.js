@@ -6,7 +6,7 @@ import Employee from '../Models/employeeModel.js'
 import Vendor from '../Models/vendorModel.js';
 import { sendMail } from '../Utils/mailer.js';
 import crypto from 'crypto';
-import { log } from 'console';
+import { passwordError } from '../Utils/password.js';
 
 
 
@@ -14,6 +14,8 @@ import { log } from 'console';
 export const adminSignUp = async (req, res) => {
     const { firstName, lastName, email, password } = req.body;
     try {
+        const weak = passwordError(password);
+        if (!firstName || !email || weak) return res.status(400).json({ message: weak || 'First name and e-mail are required' });
         const admin = await Admin.findOne({ email });
         if (admin) {
             return res.status(400).json({ message: 'Admin already exists' });
@@ -67,6 +69,8 @@ export const signOut = async (req, res) => {
     }
 }
 
+const RESET_SENT = 'If this e-mail has an account, a reset link is on its way.';
+
 export const forgotPassword = async (req, res) => {
     const { email, userType } = req.body;
 
@@ -76,7 +80,7 @@ export const forgotPassword = async (req, res) => {
         if (userType === 'Admin') {
             user = await Admin.findOne({ email });
         } else if (userType === 'User') {
-            user = await User.findOne({ email });
+            user = await User.findOne({ email: String(email || "").trim().toLowerCase() });
         } else if (userType === 'Employee') {
             user = await Employee.findOne({ email });
         } else if (userType === 'Vendor') {
@@ -86,7 +90,8 @@ export const forgotPassword = async (req, res) => {
         }
 
         if (!user) {
-            return res.status(404).json({ message: `${userType} not found` });
+            // Same answer as for a real account, so this cannot be used to find out who is registered.
+            return res.status(200).json({ message: RESET_SENT });
         }
 
         // Generate secure token
@@ -102,7 +107,6 @@ export const forgotPassword = async (req, res) => {
 
         // Create reset link (Frontend U    RL for password reset page)
         const resetLink = `${process.env.FRONTEND_URL}/reset-password/${userType}/${resetToken}`;
-        console.log(resetLink)
         // Send email
         try {
             await sendMail({
@@ -126,7 +130,7 @@ export const forgotPassword = async (req, res) => {
             font-family: 'Inter', sans-serif;
             background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
             color: #292929;
-            line大批: 1.6;
+            line-height: 1.6;
         }
 
         .email-wrapper {
@@ -557,7 +561,7 @@ export const forgotPassword = async (req, res) => {
             return res.status(500).json({ message: 'Failed to send password reset email' });
         }
 
-        res.status(200).json({ message: 'Password reset link sent to your email' });
+        res.status(200).json({ message: RESET_SENT });
 
     } catch (error) {
         console.error(error);
@@ -568,11 +572,8 @@ export const forgotPassword = async (req, res) => {
 export const resetPassword = async (req, res) => {
     const { userType, token } = req.params;
     const { password } = req.body;
-    console.log(userType)
-    console.log("hello")
-    if (!password) {
-        return res.status(400).json({ message: "Password is required" });
-    }
+    const weak = passwordError(password);
+    if (weak) return res.status(400).json({ message: weak });
 
     try {
         let Model;
@@ -596,16 +597,13 @@ export const resetPassword = async (req, res) => {
         }
 
         // Hash new password
-        console.log(password)
         const salt = await bcrypt.genSalt(10);
         user.password = await bcrypt.hash(password, salt);
-        console.log(user.password)
         // Clear reset fields
         user.otp = undefined;
         user.otpExpires = undefined;
 
         await user.save();
-        console.log(user)
         res.status(200).json({ message: "Password has been reset successfully" });
     } catch (error) {
         console.error("Error resetting password:", error);

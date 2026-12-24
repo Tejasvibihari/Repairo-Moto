@@ -1,9 +1,7 @@
-import { useSelector } from "react-redux";
-import { Navigate } from "react-router-dom";
+import RoleRoute from "./RoleRoute";
 
-const VendorPrivateRoute = ({ children }) => {
-    const isAuthenticated = useSelector((state) => state.vendorAuth.isAuthenticated)
-    return isAuthenticated ? children : <Navigate to="/vendor/sign-in" replace />;
-};
+const signedIn = (state) => state.vendorAuth.isAuthenticated;
 
-export default VendorPrivateRoute;
+export default function VendorPrivateRoute({ children }) {
+    return <RoleRoute signedIn={signedIn} checkUrl="/api/vendor/auth/me" signInPath="/vendor/sign-in">{children}</RoleRoute>;
+}

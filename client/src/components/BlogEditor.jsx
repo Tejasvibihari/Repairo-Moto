@@ -4,8 +4,9 @@ import CircularLoading from './ui/CircularLoading.jsx';
 import { Plus } from 'lucide-react';
 import axiosClient from '../service/axiosClient.js';
 import AlertSnackBar from './ui/AlertSnackBar.jsx';
+import { errorMessage } from '../utils/errorMessage';
 
-export default function BlogEditor({ title, setTitle, content, setContent, banner, setBanner }) {
+export default function BlogEditor({ title, setTitle, content, setContent, banner, setBanner, status, setStatus, blogId }) {
     const editor = useRef(null);
     const fileInputRef = useRef(null);
     const [loading, setLoading] = useState(false);
@@ -13,16 +14,12 @@ export default function BlogEditor({ title, setTitle, content, setContent, banne
     const [snackBarMessage, setSnackBarMessage] = useState(''); // State to store Snackbar message
     const [snackBarSeverity, setSnackBarSeverity] = useState('success'); // State to store Snackbar severity
     const handleEditorChange = (newContent) => {
-        setContent(newContent); // update actual state!
-        console.log(editorContent)
+        setContent(newContent);
     };
-
-    let editorContent = content;
 
     const handleBannerUpload = (e) => {
         const file = e.target.files[0];
-        setBanner(file);
-        console.log('Banner uploaded:', file);
+        if (file) setBanner(file);
     };
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -30,27 +27,24 @@ export default function BlogEditor({ title, setTitle, content, setContent, banne
         const formData = new FormData();
         formData.append("title", title);
         formData.append("content", content);
-        formData.append("author", "Admin"); // or pass dynamically
-        formData.append("status", "published"); // or "draft"
+        if (!blogId) formData.append("author", "Admin");
+        formData.append("status", status);
 
-        if (banner) {
+        if (banner instanceof File) {   // a text value is the picture already saved
             formData.append("banner", banner);
         }
 
         try {
-            console.log(formData)
-            const res = await axiosClient.post("/api/admin/blog/create", formData, {
-                headers: {
-                    "Content-Type": "multipart/form-data"
-                }
-            });
-            // const data = await res.json();
-            console.log("Blog created:", res);
+            const config = { headers: { "Content-Type": "multipart/form-data" } };
+            const res = blogId
+                ? await axiosClient.put(`/api/admin/blog/${blogId}`, formData, config)
+                : await axiosClient.post("/api/admin/blog/create", formData, config);
             setSnackBarMessage(res.data.message); // Set the message to display in the Snackbar
             setSnackBarSeverity('success'); // Set severity to success
             setSnackBarOpen(true); // Open the Snackbar
             setLoading(false)
-            // ✅ Reset form fields
+            if (blogId) return;
+            // Ready for the next blog
             setTitle("");
             setContent("");
             setBanner(null);
@@ -60,7 +54,7 @@ export default function BlogEditor({ title, setTitle, content, setContent, banne
         } catch (error) {
             console.error("Error submitting blog:", error);
             setLoading(false)
-            setSnackBarMessage(error.message); // Set the message to display in the Snackbar
+            setSnackBarMessage(errorMessage(error, 'Could not save the blog.'));
             setSnackBarSeverity("error"); // Set the message to display in the Snackbar
             setSnackBarOpen(true);
         }
@@ -120,14 +114,6 @@ export default function BlogEditor({ title, setTitle, content, setContent, banne
                         <label className="block text-sm font-medium mb-2" htmlFor="content">
                             Content
                         </label>
-                        {/* <JoditEditor
-                            ref={editor}
-                            value={content}
-                            onChange={handleEditorChange}
-                            config={{
-                                height: 350,
-                            }}
-                        /> */}
                         <JoditEditor
                             ref={editor}
                             value={content}
@@ -138,9 +124,16 @@ export default function BlogEditor({ title, setTitle, content, setContent, banne
                         />
                     </div>
 
+                    <div className="mb-4">
+                        <label className="block text-sm font-medium mb-2" htmlFor="status">Status</label>
+                        <select id="status" value={status} onChange={(e) => setStatus(e.target.value)} className="w-full p-2 border border-gray-300 rounded">
+                            <option value="published">Published (visible on the website)</option>
+                            <option value="draft">Draft (only staff can see it)</option>
+                        </select>
+                    </div>
 
-                    <button type="submit" className="bg-primary mt-4  font-semibold hover:bg-transparent hover:text-primary  border-primary border text-white px-4 py-2 rounded cursor-pointer hover:bg-primary-dark">
-                        {loading ? <div className='flex items-center justify-center'> <CircularLoading size={20} /></div> : <div className='flex flex-row space-x-2'><span><Plus /></span><span>Submit Blog</span></div>}
+                    <button type="submit" disabled={loading} className="bg-primary mt-4  font-semibold hover:bg-transparent hover:text-primary  border-primary border text-white px-4 py-2 rounded cursor-pointer hover:bg-primary-dark">
+                        {loading ? <div className='flex items-center justify-center'> <CircularLoading size={20} /></div> : <div className='flex flex-row space-x-2'><span><Plus /></span><span>{blogId ? 'Save Changes' : 'Submit Blog'}</span></div>}
                     </button>
                 </form>
             </div>

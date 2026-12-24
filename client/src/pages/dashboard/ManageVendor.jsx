@@ -10,7 +10,6 @@ import { setVendor } from '../../app/slice/vendorSlice';
 export default function ManageVendor() {
     const dispatch = useDispatch();
     const vendors = useSelector((state) => state.vendor.vendors)
-    console.log(vendors)
     const [searchTerm, setSearchTerm] = useState("");
 
     useEffect(() => {
@@ -21,7 +20,6 @@ export default function ManageVendor() {
         getVendor();
 
     }, [dispatch]);
-    console.log(searchTerm)
     const filteredVendors = vendors.filter(v =>
         v.firstName?.toLowerCase().includes(searchTerm.toLowerCase())
     );
@@ -49,7 +47,7 @@ export default function ManageVendor() {
                     } */}
                     {
                         filteredVendors.length > 0 ? (
-                            filteredVendors.map((v, i) => <VendorProfileCard key={i} vendor={v} />)
+                            filteredVendors.map((v) => <VendorProfileCard key={v._id} vendor={v} />)
                         ) : (
                             <p className="text-gray-500 flex items-center justify-center">No vendors found.</p>
                         )

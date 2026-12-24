@@ -10,8 +10,7 @@ import VendorRevenueCard from '../../components/vendor/VendorRevenueCard';
 export default function VendorDashboard() {
     const vendor = useSelector((state) => state.vendorAuth.vendor);
     const [fetchOrder, setFetchOrder] = React.useState([]);
-    const [loading, setLoading] = React.useState(false);
-    console.log(vendor);
+    const [loading, setLoading] = React.useState(false);
 
     useEffect(() => {
         const fetchVendorOrder = async () => {
@@ -49,7 +48,6 @@ export default function VendorDashboard() {
                     count={fetchOrder.length}
                     icon="bag"
                     color="amber"
-                    trend="+14% from last month"
                     className="w-full"
                 />
                 <VendorRevenueCard orders={fetchOrder} />

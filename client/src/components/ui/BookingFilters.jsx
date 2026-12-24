@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, Filter } from 'lucide-react';
+import { ORDER_STATUSES } from '../../utils/orderHelpers';
 
 export default function BookingFilters({ onFilterChange }) {
     const [isExpanded, setIsExpanded] = useState(false);
@@ -10,7 +11,7 @@ export default function BookingFilters({ onFilterChange }) {
         endDate: ''
     });
 
-    const statuses = ['All', 'Pending', 'In Progress', 'Completed', 'Canceled'];
+    const statuses = ['All', ...ORDER_STATUSES];
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -49,7 +50,7 @@ export default function BookingFilters({ onFilterChange }) {
                     <h3 className="text-lg font-medium text-gray-700">
                         Filter Bookings
                         {hasActiveFilters && (
-                            <span className="ml-2 px-2 py-0.5 bg-blue-100 text-blue-800 text-xs font-medium rounded-full">
+                            <span className="ml-2 px-2 py-0.5 bg-amber-100 text-amber-800 text-xs font-medium rounded-full">
                                 Active
                             </span>
                         )}
@@ -81,7 +82,7 @@ export default function BookingFilters({ onFilterChange }) {
                                 value={filters.searchTerm}
                                 onChange={handleChange}
                                 placeholder="Name or Order #"
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500"
                             />
                         </div>
 
@@ -95,7 +96,7 @@ export default function BookingFilters({ onFilterChange }) {
                                 name="status"
                                 value={filters.status}
                                 onChange={handleChange}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500"
                             >
                                 {statuses.map((status) => (
                                     <option key={status} value={status === 'All' ? '' : status}>
@@ -116,7 +117,7 @@ export default function BookingFilters({ onFilterChange }) {
                                 name="startDate"
                                 value={filters.startDate}
                                 onChange={handleChange}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500"
                             />
                         </div>
 
@@ -131,7 +132,7 @@ export default function BookingFilters({ onFilterChange }) {
                                 name="endDate"
                                 value={filters.endDate}
                                 onChange={handleChange}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500"
                             />
                         </div>
 
@@ -145,7 +146,7 @@ export default function BookingFilters({ onFilterChange }) {
                             </button>
                             <button
                                 onClick={toggleExpanded}
-                                className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition duration-200"
+                                className="px-4 py-2 bg-amber-600 text-white rounded-md hover:bg-amber-700 transition duration-200"
                             >
                                 Apply
                             </button>
@@ -166,7 +167,7 @@ export default function BookingFilters({ onFilterChange }) {
                                 value={filters.searchTerm}
                                 onChange={handleChange}
                                 placeholder="Name or Order #"
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500"
                             />
                         </div>
 
@@ -180,7 +181,7 @@ export default function BookingFilters({ onFilterChange }) {
                                 name="status"
                                 value={filters.status}
                                 onChange={handleChange}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500"
                             >
                                 {statuses.map((status) => (
                                     <option key={status} value={status === 'All' ? '' : status}>
@@ -203,7 +204,7 @@ export default function BookingFilters({ onFilterChange }) {
                                     name="startDate"
                                     value={filters.startDate}
                                     onChange={handleChange}
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500"
                                 />
                             </div>
 
@@ -218,7 +219,7 @@ export default function BookingFilters({ onFilterChange }) {
                                     name="endDate"
                                     value={filters.endDate}
                                     onChange={handleChange}
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500"
                                 />
                             </div>
                         </div>
@@ -233,7 +234,7 @@ export default function BookingFilters({ onFilterChange }) {
                             </button>
                             <button
                                 onClick={toggleExpanded}
-                                className="ml-2 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition duration-200"
+                                className="ml-2 px-4 py-2 bg-amber-600 text-white rounded-md hover:bg-amber-700 transition duration-200"
                             >
                                 Apply Filters
                             </button>

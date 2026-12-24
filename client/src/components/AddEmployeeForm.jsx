@@ -2,15 +2,20 @@ import React, { useState } from 'react';
 import Heading from './ui/Heading';
 import CircularLoading from './ui/CircularLoading';
 import { UserRoundPlus } from 'lucide-react';
-import axios from 'axios';
 import axiosClient from '../service/axiosClient';
 import AlertSnackBar from './ui/AlertSnackBar';
 import RoleOptions from './RoleOptions';
+import NewPasswordDialog from './NewPasswordDialog';
+import { errorMessage } from '../utils/errorMessage';
+
+// Only these roles ride a bike for the job, so only they must give a driving licence
+const NEEDS_LICENCE = ['mechanic', 'delivery'];
 import { useDispatch } from 'react-redux';
-import { addEmployee, setEmployee } from '../app/slice/employeeSlice';
+import { addEmployee } from '../app/slice/employeeSlice';
 
 export default function AddEmployeeForm() {
     const [loading, setLoading] = useState(false);
+    const [newAccount, setNewAccount] = useState(null);
     const [snackBarOpen, setSnackBarOpen] = useState(false); // State to control Snackbar visibility
     const [snackBarMessage, setSnackBarMessage] = useState(''); // State to store Snackbar message
     const [snackBarSeverity, setSnackBarSeverity] = useState('success'); // State to store Snackbar severity
@@ -52,6 +57,7 @@ export default function AddEmployeeForm() {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        const form = e.currentTarget;
         setLoading(true);
         const data = new FormData();
         Object.keys(formData).forEach((key) => {
@@ -62,7 +68,6 @@ export default function AddEmployeeForm() {
 
 
         try {
-            console.log('Form Data:', formData);
             const res = await axiosClient.post('/api/admin/employee/addemployee', data,
                 {
                     headers: {
@@ -70,13 +75,9 @@ export default function AddEmployeeForm() {
                     },
                 }
             );
-            console.log('Employee added:', res);
-            dispatch(addEmployee(res.data.employee)); // Dispatch the employee data to the Redux store
-            setLoading(false);
-            console.log(res.data.message); // Set the message to display in the Snackbar
-            setSnackBarMessage(res.data.message); // Set the message to display in the Snackbar
-            setSnackBarSeverity('success'); // Set severity to success
-            setSnackBarOpen(true);
+            dispatch(addEmployee(res.data.employee));
+            setNewAccount({ name: `${formData.firstName} ${formData.lastName}`, email: formData.email, password: res.data.generatedPassword });
+            form.reset();   // the picture fields
             setFormData({
                 firstName: '',
                 lastName: '',
@@ -94,23 +95,12 @@ export default function AddEmployeeForm() {
                 aadharBack: null,
                 dlImage: null
             });
-            setTimeout(() => {
-                window.location.reload();
-            }, 2000) // Reload the page to reflect changes 
         } catch (err) {
-            console.log('Error:', err);
-            // Check if the error has a response and status code
-            if (err.response && err.response.status === 400) {
-                setSnackBarMessage(err.response.data.message || 'Bad Request'); // Use the server-provided message or fallback
-            } else {
-                setSnackBarMessage(err.message || 'Something went wrong'); // Fallback to general error message
-            }
-
+            setSnackBarMessage(errorMessage(err, 'The employee could not be added.'));
             setSnackBarSeverity('error'); // Set severity to error
             setSnackBarOpen(true); // Open the Snackbar
             setLoading(false);
 
-            // alert('Something went wrong.');
         }
 
         setLoading(false);
@@ -124,8 +114,11 @@ export default function AddEmployeeForm() {
         setSnackBarOpen(false);
     }
 
+    const licenceRequired = NEEDS_LICENCE.includes(formData.position);
+
     return (
         <div>
+            <NewPasswordDialog account={newAccount} onClose={() => setNewAccount(null)} />
             <AlertSnackBar
                 open={snackBarOpen}
                 message={snackBarMessage}
@@ -142,7 +135,7 @@ export default function AddEmployeeForm() {
                 </div>
                 <div className='grid grid-cols-1 md:grid-cols-3 gap-4 mt-6'>
                     <InputField label="Aadhar" name="aadhar" value={formData.aadhar} type="number" onChange={handleChange} />
-                    <InputField label="Driving Licence" name="dl" value={formData.dl} type="text" onChange={handleChange} />
+                    <InputField label={licenceRequired ? 'Driving Licence' : 'Driving Licence (optional)'} name="dl" value={formData.dl} type="text" onChange={handleChange} required={licenceRequired} />
                     <div>
                         <label className='text-gray-700 font-semibold mb-2 block text-sm'>Role</label>
                         <select name="position" value={formData.position} onChange={handleChange} required className='border-2 border-gray-300 rounded-md p-2 w-full'>
@@ -188,13 +181,13 @@ export default function AddEmployeeForm() {
                             className='border-2 border-gray-300 rounded-md p-2 w-full' />
                     </div>
                     <div>
-                        <label className='text-gray-700 font-semibold mb-2 block text-sm'>Driving License Image</label>
+                        <label className='text-gray-700 font-semibold mb-2 block text-sm'>{licenceRequired ? 'Driving License Image' : 'Driving License Image (optional)'}</label>
                         <input
                             type='file'
                             accept='image/*'
                             name='dlImage'
                             onChange={handleFileChange}
-                            required
+                            required={licenceRequired}
                             className='border-2 border-gray-300 rounded-md p-2 w-full' />
                     </div>
                 </div>
@@ -215,7 +208,7 @@ export default function AddEmployeeForm() {
     );
 }
 
-function InputField({ label, name, value, onChange, type = "text" }) {
+function InputField({ label, name, value, onChange, type = "text", required = true }) {
     return (
         <div>
             <label className='text-gray-700 font-semibold mb-2 block text-sm'>{label}</label>
@@ -224,7 +217,7 @@ function InputField({ label, name, value, onChange, type = "text" }) {
                 name={name}
                 value={value}
                 onChange={onChange}
-                required
+                required={required}
                 className='border-2 border-gray-300 rounded-md p-2 w-full'
                 placeholder={label}
             />

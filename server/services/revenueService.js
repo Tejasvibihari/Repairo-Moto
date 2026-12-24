@@ -1,5 +1,6 @@
 import Order from '../Models/orderModel.js';
 import ManualInvoice from '../Models/manualInvoiceModel.js';
+import { effectiveUnitPrice } from '../Utils/itemPrice.js';
 import { bucketKeyIST } from '../Utils/reportRange.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -26,7 +27,7 @@ const dateIn = (start, end, ...fields) => ({
 });
 
 const ORDER_FIELDS = 'orderId name city userId channel paymentStatus paymentMethod amountPaid total paymentDate invoiceDate createdAt assignedMechanics serviceProvided partsUsed';
-const MANUAL_FIELDS = 'invoiceNumber customerDetails channel status paymentDetails total invoiceDate createdAt mechanic serviceProvided partsUsed';
+const MANUAL_FIELDS = 'invoiceNumber customerDetails channel status paymentDetails total invoiceDate createdAt mechanic mechanics serviceProvided partsUsed';
 
 const orderPayable = (o) => (o.paymentMethod === 'referral' ? 0 : num(o.total?.finalPayable) || num(o.total?.total));
 const orderReceived = (o) => num(o.amountPaid) || (o.paymentStatus === 'paid' ? orderPayable(o) : 0);
@@ -47,7 +48,7 @@ const lines = (doc) => [
     ...(doc.serviceProvided || []).map((s) => ({ name: s.serviceName, ...s })),
     ...(doc.partsUsed || []).map((p) => ({ ...p, name: 'Parts' })),
 ].map((l) => {
-    const unit = num(l.discountPrice) > 0 && l.discountPrice < l.price ? l.discountPrice : num(l.price);
+    const unit = effectiveUnitPrice(l, { billed: true });
     return { name: String(l.name || '').replace(/\s+/g, ' ').trim() || 'Other', value: unit * (num(l.quantity) || 1) };
 });
 
@@ -59,7 +60,7 @@ const fromOrder = (o) => ({
 const fromManual = (m) => ({
     kind: 'manual', id: m._id, ref: m.invoiceNumber, customer: m.customerDetails?.name, city: m.customerDetails?.city,
     at: m.paymentDetails?.paymentDate || m.invoiceDate || m.createdAt, amount: manualReceived(m),
-    method: m.paymentDetails?.method, mechanics: names([m.mechanic?.name]), place: manualPlace(m), lines: lines(m),
+    method: m.paymentDetails?.method, mechanics: names(m.mechanics?.length ? m.mechanics.map((x) => x.name) : [m.mechanic?.name]), place: manualPlace(m), lines: lines(m),
 });
 
 /**

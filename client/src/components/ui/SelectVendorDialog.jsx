@@ -13,6 +13,8 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 import Heading from './Heading';
 import axiosClient from '../../service/axiosClient';
 import AlertSnackBar from './AlertSnackBar';
+import { errorMessage } from '../../utils/errorMessage';
+import { photoUrl } from '../../utils/photo';
 import { useState } from 'react';
 import CircularLoading from './CircularLoading';
 
@@ -67,7 +69,7 @@ export default function SelectVendorDialog({ open, onClose, data, bookingId }) {
             }
         } catch (error) {
             console.error("Error updating vendor:", error);
-            setSnackBarMessage(error.message); // Set the message to display in the Snackbar
+            setSnackBarMessage(errorMessage(error, 'The vendor could not be saved.'));
             setSnackBarSeverity('error'); // Set severity to error
             setSnackBarOpen(true);
             setLoading(false);
@@ -126,7 +128,7 @@ export default function SelectVendorDialog({ open, onClose, data, bookingId }) {
                                 label={
                                     <div className='flex gap-4 items-center my-4 border border-gray-300 p-2 rounded'>
                                         <img
-                                            src={`${import.meta.env.VITE_API_URL}${d.profileImage}`}
+                                            src={photoUrl(d.profileImage)}
                                             alt={`${d.firstName} ${d.lastName}`}
                                             style={{ width: '40px', height: '40px', borderRadius: '50%' }}
                                         />

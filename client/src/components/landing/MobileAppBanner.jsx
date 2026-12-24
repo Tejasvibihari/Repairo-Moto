@@ -104,7 +104,7 @@ export default function MobileAppBanner() {
                     </div>
 
                     <p className="text-gray-500 text-sm mt-5">
-                        ⭐⭐⭐⭐⭐ &nbsp;Rated 4.8/5 · 2,000+ downloads · Free to use
+                        Free to download and use
                     </p>
                 </motion.div>
 
@@ -163,13 +163,6 @@ export default function MobileAppBanner() {
                                         <div className="bg-gray-200 rounded-lg h-20 flex items-center justify-center">
                                             <MapPin size={20} className="text-primary" />
                                         </div>
-                                    </div>
-
-                                    <div className="flex gap-2">
-                                        {[4, 5, 5, 4, 5].map((s, i) => (
-                                            <Star key={i} size={12} className="text-yellow-400 fill-yellow-400" />
-                                        ))}
-                                        <span className="text-xs text-gray-500">4.8</span>
                                     </div>
                                 </div>
                             </div>

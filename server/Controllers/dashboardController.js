@@ -75,7 +75,7 @@ export const getAdminDashboard = async (req, res) => {
         // that filter is on, so every number on the page describes the same work.
         const invoiceScope = serviceType ? { _id: null } : {};
         if (city) invoiceScope['customerDetails.city'] = new RegExp(`^${escapeRegex(city)}$`, 'i');
-        if (mechanicId) invoiceScope['mechanic.id'] = scope.mechanicIds;
+        if (mechanicId) invoiceScope.$or = [{ 'mechanics.id': scope.mechanicIds }, { 'mechanic.id': scope.mechanicIds }];
         const money = { orders: scope, manual: serviceType ? null : invoiceScope };
         const invoiceMatch = { ...invoiceScope, invoiceDate: { $gte: start, $lt: end } };
         const prevInvoiceMatch = {

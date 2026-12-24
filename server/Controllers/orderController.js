@@ -1,7 +1,7 @@
 import { processReferralCredit } from '../Utils/referral.js';
 import { can } from '../services/roleService.js';
 import { clientOf } from '../Utils/channel.js';
-import Order from "../Models/orderModel.js";
+import Order, { HIDE_WORK_CODES } from "../Models/orderModel.js";
 import Employee from "../Models/employeeModel.js";
 import Vendor from '../Models/vendorModel.js';
 import VendorOrder from "../Models/vendorOrderModel.js";
@@ -28,8 +28,11 @@ import {
     releaseBookingDate,
 } from "../Utils/bookingPolicy.js";
 import { arriveAtCustomer, closeTripsForOrder } from "../services/tripService.js";
-import { assertSlotBookable } from "../Utils/bookingSlots.js";
+import { assertSlotBookable, istNow } from "../Utils/bookingSlots.js";
 import { buildEstimatedCost } from "../Utils/estimatedCost.js";
+import { nextNumber } from "../Utils/serialNumber.js";
+import { gstInside, invoiceLines, lineDiscount, num, withLinePrices } from "../Utils/itemPrice.js";
+import { localNumber } from "../Utils/phone.js";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const deleteUploadedFile = (filePath) => {
@@ -50,32 +53,10 @@ const OTP_TTL_MS = 10 * 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
 
 /**
- * Generate a unique invoice number  INV-DDMMYY-XXX
- */
-const generateInvoiceNumber = async () => {
-    const now = new Date();
-    const dd = String(now.getDate()).padStart(2, '0');
-    const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const yy = String(now.getFullYear()).slice(-2);
-    const prefix = `INV-${dd}${mm}${yy}`;
-
-    const latest = await Invoice.findOne({}).sort({ createdAt: -1 }).lean();
-    let serial = 1;
-    if (latest?.invoiceNumber) {
-        const parts = latest.invoiceNumber.split('-');
-        if (parts.length === 3) {
-            const n = parseInt(parts[2], 10);
-            if (!isNaN(n)) serial = n + 1;
-        }
-    }
-    return `${prefix}-${String(serial).padStart(3, '0')}`;
-};
-
-/**
  * Build an Invoice document from an order.
  */
 const buildInvoiceData = async (order, paymentInfo) => {
-    const invoiceNumber = await generateInvoiceNumber();
+    const invoiceNumber = await nextNumber('invoice');
 
     const {
         method,
@@ -86,33 +67,7 @@ const buildInvoiceData = async (order, paymentInfo) => {
         isCod = false,
     } = paymentInfo;
 
-    // --- Parts & Services with effective pricing ---
-    const partsUsed = (order.partsUsed || []).map(p => {
-        const effectivePrice = (p.discountPrice > 0 && p.discountPrice < p.price)
-            ? p.discountPrice
-            : p.price;
-        return {
-            partName: p.partName,
-            quantity: p.quantity,
-            price: p.price,
-            discountPrice: p.discountPrice ?? 0,
-            discountType: p.discountType ?? '',
-            effectivePrice,
-        };
-    });
-
-    const serviceProvided = (order.serviceProvided || []).map(s => {
-        const effectivePrice = (s.discountPrice > 0 && s.discountPrice < s.price)
-            ? s.discountPrice
-            : s.price;
-        return {
-            serviceName: s.serviceName,
-            quantity: s.quantity,
-            price: s.price,
-            discountPrice: s.discountPrice ?? 0,
-            effectivePrice,
-        };
-    });
+    const { partsUsed, serviceProvided } = invoiceLines(order);
 
     // --- Business Details (GST Invoice) ---
     let businessDetails = null;
@@ -224,6 +179,26 @@ const buildInvoiceData = async (order, paymentInfo) => {
 
 // ─── Order Creation ───────────────────────────────────────────────────────────
 
+const ASAP = 'As soon as possible';
+const isEmergency = (serviceType) => serviceType === 'Emergency Repair';
+
+/** Checks shared by customer and staff bookings. Returns { error } or the clean { phone, bookingDate, time }. */
+const checkBooking = (b) => {
+    const emergency = isEmergency(b.serviceType);
+    if (!b.name || !b.contactNo || !b.city || !b.selectedBrand || !b.selectedModel || !b.cc || !b.services?.length
+        || (!emergency && (!b.preferredDate || !b.preferredTime))) {
+        return { error: { message: 'Please fill all required fields.' } };
+    }
+    if (!String(b.address || '').trim()) return { error: { message: 'Please enter the address.' } };
+    const phone = localNumber(b.contactNo);
+    if (!phone) return { error: { message: 'Enter a valid 10-digit mobile number.' } };
+    const today = istNow().ymd;
+    const bookingDate = normalizeBookingDate(b.preferredDate || (emergency && today));
+    if (!bookingDate) return { error: { code: 'INVALID_DATE', message: 'Booking date must use YYYY-MM-DD format.' } };
+    if (bookingDate < today) return { error: { code: 'INVALID_DATE', message: 'The booking date has already passed.' } };
+    return { phone, bookingDate, time: b.preferredTime || ASAP };
+};
+
 // ─── Cancellation + status-change helpers ─────────────────────────────────────
 
 const MIN_CANCEL_REASON = 5;
@@ -314,36 +289,20 @@ export const createManualOrder = async (req, res) => {
             modelName, cc, bs, services, serviceType, otherService,
             preferredDate, preferredTime, issues, coupon, address,
             userLocation, isWithinServiceArea, distanceFromCenter,
-            referralProcessed, status, serviceIds,
+            serviceIds,
         } = req.body;
 
-        if (!name || !contactNo || !city || !selectedBrand || !selectedModel || !cc || !services?.length || !preferredDate || !preferredTime) {
-            return res.status(400).json({ message: 'Please fill all required fields.' });
-        }
+        const { error: bookingError, phone, bookingDate, time } = checkBooking(req.body);
+        if (bookingError) return res.status(400).json(bookingError);
 
         // Optional: same server-side estimate as a customer booking when service ids are sent.
         const { estimatedCost, error: estimateError } = await buildEstimatedCost({ serviceIds, selectedBrand, selectedModel });
         if (estimateError) return res.status(400).json({ code: 'SERVICE_UNAVAILABLE', message: estimateError });
 
-        const now = new Date();
-        const dd = String(now.getDate()).padStart(2, '0');
-        const mm = String(now.getMonth() + 1).padStart(2, '0');
-        const yy = String(now.getFullYear()).slice(-2);
-        const todayFormatted = `${dd}${mm}${yy}`;
-
-        const latestOrder = await Order.findOne({}).sort({ createdAt: -1 }).lean();
-        let serial = 1;
-        if (latestOrder?.orderId) {
-            const parts = latestOrder.orderId.split('-');
-            if (parts.length === 3) {
-                const lastSerial = parseInt(parts[2], 10);
-                if (!isNaN(lastSerial)) serial = lastSerial + 1;
-            }
-        }
-        const orderId = `ORD-${todayFormatted}-${String(serial).padStart(3, '0')}`;
+        const orderId = await nextNumber('order');
 
         const orderData = {
-            orderId, name, contactNo,
+            orderId, name, contactNo: phone,
             channel: `staff_${clientOf(req)}`,
             email: email || '',
             city: city.toUpperCase(),
@@ -354,11 +313,9 @@ export const createManualOrder = async (req, res) => {
             services: services || [],
             serviceType: serviceType || 'Schedule Repair',
             otherService: otherService || '',
-            preferredDate: new Date(preferredDate),
-            preferredTime,
+            preferredDate: new Date(bookingDate),
+            preferredTime: time,
             issues: issues || '',
-            referralProcessed: referralProcessed || false,
-            status: status || 'Pending',
         };
 
         if (userLocation?.coordinates?.length === 2) {
@@ -408,14 +365,13 @@ export const userOrder = async (req, res) => {
             modelName, cc, bs, services, serviceType, otherService,
             preferredDate, preferredTime, issues, coupon,
             userLocation, isWithinServiceArea, distanceFromCenter,
-            status, referralProcessed, serviceIds,
+            serviceIds,
         } = req.body;
 
         const userId = req.user._id;
 
-        if (!name || !contactNo || !city || !selectedBrand || !selectedModel || !cc || !services?.length || !preferredDate || !preferredTime) {
-            return res.status(400).json({ message: 'Please fill all required fields.' });
-        }
+        const { error: bookingError, phone, bookingDate, time } = checkBooking(req.body);
+        if (bookingError) return res.status(400).json(bookingError);
 
         // Estimated cost from the admin-managed brand + model price list. Computed server side
         // (the app only sends the chosen service ids) and BEFORE the date is reserved below, so a
@@ -423,36 +379,27 @@ export const userOrder = async (req, res) => {
         const { estimatedCost, error: estimateError } = await buildEstimatedCost({ serviceIds, selectedBrand, selectedModel });
         if (estimateError) return res.status(400).json({ code: 'SERVICE_UNAVAILABLE', message: estimateError });
 
-        const bookingDate = normalizeBookingDate(preferredDate);
-        if (!bookingDate) return res.status(400).json({ code: 'INVALID_DATE', message: 'Booking date must use YYYY-MM-DD format.' });
-
         // Admin-managed time slots: the time must be an enabled slot with room left.
         // Checked before reserving the date so a rejected slot never holds a booking count.
         const slotCheck = await assertSlotBookable({ ymd: bookingDate, preferredTime, serviceType });
-        reservation = await reserveBookingDate(bookingDate);
 
         const user = await User.findById(userId);
         if (!user) return res.status(404).json({ message: 'User not found' });
 
-        const now = new Date();
-        const dd = String(now.getDate()).padStart(2, '0');
-        const mm = String(now.getMonth() + 1).padStart(2, '0');
-        const yy = String(now.getFullYear()).slice(-2);
-        const todayFormatted = `${dd}${mm}${yy}`;
-
-        const latestOrder = await Order.findOne({}).sort({ createdAt: -1 }).lean();
-        let serial = 1;
-        if (latestOrder?.orderId) {
-            const parts = latestOrder.orderId.split('-');
-            if (parts.length === 3) {
-                const lastSerial = parseInt(parts[2], 10);
-                if (!isNaN(lastSerial)) serial = lastSerial + 1;
-            }
+        // Checked before the date is reserved, so a wrong coupon never holds a booking count.
+        let couponDoc = null;
+        if (coupon) {
+            couponDoc = await Coupon.findOne({ code: String(coupon).trim().toUpperCase() });
+            const { valid, message } = validateCoupon(couponDoc, { userId, serviceType });
+            if (!valid) return res.status(400).json({ message: `Coupon error: ${message}` });
         }
-        const orderId = `ORD-${todayFormatted}-${String(serial).padStart(3, '0')}`;
+
+        reservation = await reserveBookingDate(bookingDate);
+
+        const orderId = await nextNumber('order');
 
         const orderPayload = {
-            orderId, userId, name, contactNo,
+            orderId, userId, name, contactNo: phone,
             channel: `customer_${clientOf(req)}`,
             email: email || user.email,
             city: city.toUpperCase(),
@@ -465,11 +412,10 @@ export const userOrder = async (req, res) => {
             cc, bs: bs || '',
             services: services || [],
             otherService: otherService || '',
-            preferredDate: new Date(preferredDate),
-            preferredTime: slotCheck.value || preferredTime, // canonical "08:00 AM" when a slot matched
+            preferredDate: new Date(bookingDate),
+            preferredTime: slotCheck.value || time, // canonical "08:00 AM" when a slot matched
             issues: issues || '',
-            status: status || 'Pending',
-            referralProcessed: referralProcessed ?? false,
+            // status and referralProcessed always start at their defaults; the client cannot choose them
         };
 
         if (estimatedCost) {
@@ -480,12 +426,7 @@ export const userOrder = async (req, res) => {
         // ── Optional coupon at booking time ────────────────────────────────
         // Only the intent is stored here; the actual discount amount is
         // resolved once real pricing exists (invoice generation).
-        if (coupon) {
-            const couponDoc = await Coupon.findOne({ code: String(coupon).trim().toUpperCase() });
-            const { valid, message } = validateCoupon(couponDoc, { userId, serviceType: orderPayload.serviceType });
-            if (!valid) {
-                return res.status(400).json({ message: `Coupon error: ${message}` });
-            }
+        if (couponDoc) {
             orderPayload.coupon = {
                 code: couponDoc.code,
                 couponId: couponDoc._id,
@@ -527,6 +468,13 @@ export const userOrder = async (req, res) => {
 
 // ─── Order Retrieval ──────────────────────────────────────────────────────────
 
+// { Pending: 3, Completed: 12, … } for the same list, whatever status is being filtered
+const countByStatus = async ({ status, ...filter }) => {
+    const match = Order.find(filter).cast(Order);
+    const rows = await Order.aggregate([{ $match: match }, { $group: { _id: '$status', n: { $sum: 1 } } }]);
+    return Object.fromEntries(rows.map((r) => [r._id, r.n]));
+};
+
 export const getAllBookings = async (req, res) => {
     try {
         const {
@@ -554,16 +502,14 @@ export const getAllBookings = async (req, res) => {
         if (city) filter.city = city.toUpperCase();
         if (fromDate || toDate) {
             filter[dateField] = {};
-            if (fromDate) filter[dateField].$gte = new Date(fromDate);
-            if (toDate) filter[dateField].$lte = new Date(toDate);
+            // Plain dates mean whole days in India, so the last day is included.
+            const plain = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d);
+            if (fromDate) filter[dateField].$gte = new Date(plain(fromDate) ? `${fromDate}T00:00:00+05:30` : fromDate);
+            if (toDate) filter[dateField].$lte = new Date(plain(toDate) ? `${toDate}T23:59:59.999+05:30` : toDate);
         }
         if (q) {
-            filter.$or = [
-                { orderId: { $regex: q, $options: 'i' } },
-                { name: { $regex: q, $options: 'i' } },
-                { email: { $regex: q, $options: 'i' } },
-                { contactNo: { $regex: q, $options: 'i' } },
-            ];
+            const like = { $regex: String(q).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+            filter.$or = [{ orderId: like }, { name: like }, { email: like }, { contactNo: like }];
         }
 
         const pageNum = parseInt(page, 10);
@@ -578,9 +524,10 @@ export const getAllBookings = async (req, res) => {
             sortCriteria = { createdAt: -1 };
         }
 
-        const [orders, totalCount] = await Promise.all([
-            Order.find(filter).sort(sortCriteria).skip(skip).limit(limitNum).lean(),
+        const [orders, totalCount, statusCounts] = await Promise.all([
+            Order.find(filter).select(HIDE_WORK_CODES).sort(sortCriteria).skip(skip).limit(limitNum).lean(),
             Order.countDocuments(filter),
+            countByStatus(filter),
         ]);
 
         return res.status(200).json({
@@ -592,6 +539,7 @@ export const getAllBookings = async (req, res) => {
                 totalItems: totalCount,
                 itemsPerPage: limitNum,
             },
+            statusCounts,
         });
     } catch (error) {
         console.error("Error fetching bookings:", error);
@@ -740,6 +688,9 @@ export const updateDelivery = async (req, res) => {
 
         const deliveryPerson = await Employee.findById(deliveryId);
         if (!deliveryPerson) return res.status(404).json({ message: "Delivery person not found" });
+        if (deliveryPerson.position !== 'delivery') {
+            return res.status(400).json({ message: `${deliveryPerson.firstName} is not a delivery person. Choose someone with the delivery role.` });
+        }
 
         const order = await Order.findById(id);
         if (!order) return res.status(404).json({ message: "Order not found" });
@@ -783,6 +734,11 @@ export const updateVendor = async (req, res) => {
         const vendor = await Vendor.findById(vendorId);
         if (!vendor) return res.status(404).json({ message: "Vendor not found" });
 
+        const current = await Order.findById(id).select('status').lean();
+        if (current && ['Work Completed', 'Invoice Generated', 'Completed', 'Cancelled'].includes(current.status)) {
+            return res.status(400).json({ message: `Cannot assign a vendor. Order is already ${current.status.toLowerCase()}.` });
+        }
+
         const updatedOrder = await Order.findByIdAndUpdate(
             id,
             { assignedVendor: `${vendor.firstName} ${vendor.lastName}`, vendorId: vendor._id },
@@ -813,10 +769,18 @@ export const updateOrderStatus = async (req, res) => {
         const { id } = req.params;
         const { status, reason } = req.body;
 
+        // Payment status on its own: "paid" records the full amount as cash and makes the invoice.
+        if (!status && req.body.paymentStatus) {
+            if (req.body.paymentStatus === 'paid') {
+                req.body = {};
+                return markPaidCod(req, res);
+            }
+            return res.status(400).json({ message: 'Only "paid" can be recorded here. A received payment cannot be undone.' });
+        }
         if (!status) return res.status(400).json({ message: "Status is required" });
 
         const restrictedStatuses = [
-            "Mechanic Assigned", "Mechanic Start", "Mechanic Arrived", "In Progress",
+            "Mechanic Assigned", "Mechanic Start", "Mechanic Arrived", "In Progress", "Completion Requested",
             "Work Completed", "Invoice Generated", "Completed",
         ];
         if (restrictedStatuses.includes(status)) {
@@ -835,6 +799,9 @@ export const updateOrderStatus = async (req, res) => {
             const err = applyCancellation(order, { reason, actor });
             if (err) return res.status(400).json({ message: err });
         } else {
+            if (!['Pending', 'Mechanic Assigned', 'Mechanic Start', 'Mechanic Arrived', 'Cancelled'].includes(order.status)) {
+                return res.status(400).json({ message: `Work has already started. An order in "${order.status}" cannot go back to ${status}.` });
+            }
             order.status = status;
             clearCancellation(order);
         }
@@ -1376,7 +1343,7 @@ export const updateOrderandGenerateInvoice = async (req, res) => {
             });
         }
 
-        const { partsAndServices, total, invoiceDetails, gstInvoice } = data;
+        const { partsAndServices, total, invoiceDetails, gstInvoice, customerDetails } = data;
 
         if (!Array.isArray(partsAndServices)) {
             return res.status(400).json({
@@ -1411,18 +1378,11 @@ export const updateOrderandGenerateInvoice = async (req, res) => {
             const orderUser = await User.findById(order.userId)
                 .select('accountType businessName gstin address city state pincode');
 
-            if (orderUser?.accountType === 'business') {
-                const requiredBusinessFields = [
-                    'businessName', 'gstin', 'address', 'city', 'state', 'pincode'
-                ];
-                const missing = requiredBusinessFields.filter(f => !orderUser[f]);
-                if (missing.length > 0) {
-                    return res.status(400).json({
-                        success: false,
-                        message: `Business account incomplete. Missing fields: ${missing.join(', ')}. Please update profile.`,
-                    });
-                }
-
+            // A business customer who has not filled in every GST detail gets a normal bill,
+            // or a GST bill when the details are typed in on the bill form (6b below).
+            const complete = ['businessName', 'gstin', 'address', 'city', 'state', 'pincode']
+                .every(f => String(orderUser?.[f] || '').trim());
+            if (orderUser?.accountType === 'business' && complete) {
                 autoBusinessDetails = {
                     gstin: orderUser.gstin.trim().toUpperCase(),
                     businessName: orderUser.businessName.trim(),
@@ -1445,8 +1405,7 @@ export const updateOrderandGenerateInvoice = async (req, res) => {
                     partName: item.name.trim(),
                     quantity: Number(item.quantity),
                     price: Number(item.price),
-                    discountPrice: Number(item.discountPrice) || 0,
-                    discountType: item.discountType || undefined,
+                    ...lineDiscount(item, { amountOnly: true }),
                 };
             });
 
@@ -1460,7 +1419,7 @@ export const updateOrderandGenerateInvoice = async (req, res) => {
                     serviceName: item.name.trim(),
                     quantity: Number(item.quantity),
                     price: Number(item.price),
-                    discountPrice: Number(item.discountPrice) || 0,
+                    ...lineDiscount(item, { amountOnly: true }),
                 };
             });
 
@@ -1475,16 +1434,22 @@ export const updateOrderandGenerateInvoice = async (req, res) => {
                 discount: Number(total.discount) || 0,
                 discountType: total.discountType || '',
                 referralDiscount: 0,
-                sgst: Number(total.sgst) || 0,
-                cgst: Number(total.cgst) || 0,
-                sgstRate: Number(total.sgstRate) || 0,
-                cgstRate: Number(total.cgstRate) || 0,
-                baseAmount: Number(total.baseAmount),
                 total: Number(total.total),
                 finalPayable: Number(total.finalPayable) || Number(total.total),
             },
             paymentStatus: 'unpaid',
         };
+
+        // 6-. Corrections to the customer's details typed on the bill form (left out by older clients)
+        const customerName = String(customerDetails?.name || '').trim();
+        const customerCity = String(customerDetails?.city || '').trim();
+        const customerPhone = String(customerDetails?.contactNo || '').trim();
+        if (customerPhone && customerPhone !== order.contactNo && !localNumber(customerPhone)) {
+            return res.status(400).json({ success: false, message: 'Enter a valid 10-digit phone number for the customer.' });
+        }
+        if (customerName) updatedFields.name = customerName;
+        if (customerCity) updatedFields.city = customerCity;
+        if (customerPhone) updatedFields.contactNo = customerPhone;
 
         // 6a. Resolve any coupon selected by the customer at booking time.
         // The discount is computed here — server-side, against the real
@@ -1526,6 +1491,9 @@ export const updateOrderandGenerateInvoice = async (req, res) => {
 
             couponToFinalize = { couponId: couponDoc._id, userId: order.userId, orderId: order._id, discountAmount: couponDiscount };
         }
+
+        // GST is worked out here, on the amount after the coupon; the amounts sent by the client are not used.
+        Object.assign(updatedFields.total, gstInside(updatedFields.total.total, total.sgstRate, total.cgstRate));
 
         // 6b. Set GST invoice details – prefer auto‑populated business details
         if (autoBusinessDetails) {
@@ -1663,7 +1631,7 @@ export const getInvoice = async (req, res) => {
 
         res.status(200).json({
             success: true,
-            invoice,
+            invoice: withLinePrices(invoice),
         });
     } catch (error) {
         console.error('Error fetching invoice:', error);
@@ -1701,6 +1669,10 @@ export const markPaidCod = async (req, res) => {
         // No referral or online-wallet discount applies for cash payment.
         const codPayable = order.total?.total || 0;
         const collected = amountCollected != null ? Number(amountCollected) : codPayable;
+        // Less than ₹1 may be missing (rounding to whole rupees); otherwise the full bill must be collected.
+        if (!Number.isFinite(collected) || collected <= codPayable - 1) {
+            return res.status(400).json({ message: `Collect the full amount of ₹${codPayable} to mark this order as paid.` });
+        }
 
         // ── Update order ──────────────────────────────────────────────────────
         order.status = 'Completed';
@@ -1814,24 +1786,23 @@ export const updateItems = async (req, res) => {
             return res.status(400).json({ message: 'Cannot update items. Order is cancelled.' });
         }
 
-        if (Array.isArray(partsUsed)) {
-            order.partsUsed = partsUsed.map(part => ({
-                partName: part.partName?.trim() || '',
-                quantity: !isNaN(part.quantity) ? Number(part.quantity) : 1,
-                price: !isNaN(part.price) ? Number(part.price) : 0,
-                discountPrice: !isNaN(part.discountPrice) ? Number(part.discountPrice) : 0,
-                discountType: part.discountType || undefined,
-            }));
+        if (['Invoice Generated', 'Completed'].includes(order.status)) {
+            return res.status(400).json({ message: 'The bill is already made, so items cannot be changed.' });
         }
 
-        if (Array.isArray(serviceProvided)) {
-            order.serviceProvided = serviceProvided.map(service => ({
-                serviceName: service.serviceName?.trim() || '',
-                quantity: !isNaN(service.quantity) ? Number(service.quantity) : 1,
-                price: !isNaN(service.price) ? Number(service.price) : 0,
-                discountPrice: !isNaN(service.discountPrice) ? Number(service.discountPrice) : 0,
-            }));
-        }
+        // An item sent without a price keeps the price and discount it already has (set by the vendor or office).
+        const clean = (list, key, current) => list.map((item) => {
+            const name = item[key]?.trim() || '';
+            const quantity = num(item.quantity) || 1;
+            const before = item.price == null || item.price === ''
+                ? current.find((c) => c[key]?.trim().toLowerCase() === name.toLowerCase())
+                : null;
+            const src = before || item;
+            const line = { price: num(src.price), quantity, discountPrice: src.discountPrice, discountType: src.discountType };
+            return { [key]: name, quantity, price: line.price, ...lineDiscount(line) };
+        });
+        if (Array.isArray(partsUsed)) order.partsUsed = clean(partsUsed, 'partName', order.partsUsed);
+        if (Array.isArray(serviceProvided)) order.serviceProvided = clean(serviceProvided, 'serviceName', order.serviceProvided);
 
         await order.save();
         res.status(200).json({ message: 'Items updated successfully', order });
@@ -1849,41 +1820,38 @@ export const updatePartsPrice = async (req, res) => {
         const order = await Order.findById(id);
         if (!order) return res.status(404).json({ message: 'Order not found' });
 
-        order.partsUsed = partsUsed.map(part => ({
-            partName: part.partName,
-            quantity: part.quantity,
-            price: part.price,
-        }));
-        await order.save();
+        if (!Array.isArray(partsUsed)) return res.status(400).json({ message: 'partsUsed is required' });
+        if (!order.vendorId) return res.status(400).json({ message: 'Assign a vendor to this order first.' });
 
-        let vendorOrder = await VendorOrder.findOne({ orderId: order._id });
-        if (vendorOrder) {
-            vendorOrder.partsUsed = partsUsed.map(part => ({
-                partName: part.partName,
-                quantity: part.quantity,
-                price: part.price,
-                discountPrice: part.discountPrice,
-            }));
-            vendorOrder.pricing = pricing;
-            vendorOrder.orderDate = new Date();
-            await vendorOrder.save();
-        } else {
-            vendorOrder = new VendorOrder({
-                orderId: order._id,
-                partsUsed: partsUsed.map(part => ({
-                    partName: part.partName,
-                    quantity: part.quantity,
-                    price: part.price,
-                    discountPrice: part.discountPrice,
-                })),
-                pricing,
-                vendorId: order.vendorId,
-                deliveryBoyId: order.deliveryId,
-                deliveryBoyName: order.assignedDelivery,
-                orderDate: new Date(),
+        const vendorParts = partsUsed.map((part) => ({
+            partName: part.partName,
+            quantity: num(part.quantity) || 1,
+            price: num(part.price),
+            ...lineDiscount(part),
+        }));
+
+        // The bill is final; until then the customer's part prices follow the vendor's.
+        if (!['Invoice Generated', 'Completed'].includes(order.status)) {
+            order.partsUsed = vendorParts.map(({ partName, quantity, price }) => {
+                const had = order.partsUsed.find((p) => p.partName === partName);
+                return {
+                    partName, quantity, price,
+                    ...lineDiscount({ price, quantity, discountPrice: had?.discountPrice, discountType: had?.discountType }),
+                };
             });
-            await vendorOrder.save();
+            await order.save();
         }
+
+        const vendorOrder = await VendorOrder.findOne({ orderId: order._id }) || new VendorOrder({ orderId: order._id });
+        vendorOrder.set({
+            partsUsed: vendorParts,
+            pricing,
+            vendorId: order.vendorId,
+            deliveryBoyId: order.deliveryId,
+            deliveryBoyName: order.assignedDelivery || '',
+            orderDate: new Date(),
+        });
+        await vendorOrder.save();
 
         res.status(200).json({ message: 'Parts pricing updated successfully', order, vendorOrder });
     } catch (error) {
@@ -1919,9 +1887,10 @@ export const getAllBookingsByEmployee = async (req, res) => {
             sortCriteria = { createdAt: -1 };
         }
 
-        const [orders, totalCount] = await Promise.all([
-            Order.find(filter).sort(sortCriteria).skip(skip).limit(limitNum).lean(),
+        const [orders, totalCount, statusCounts] = await Promise.all([
+            Order.find(filter).select(HIDE_WORK_CODES).sort(sortCriteria).skip(skip).limit(limitNum).lean(),
             Order.countDocuments(filter),
+            countByStatus(filter),
         ]);
 
         if (!orders?.length) return res.status(404).json({ message: 'No bookings found for this employee.' });
@@ -1935,6 +1904,7 @@ export const getAllBookingsByEmployee = async (req, res) => {
                 totalItems: totalCount,
                 itemsPerPage: limitNum,
             },
+            statusCounts,
         });
     } catch (error) {
         console.error('Error fetching bookings:', error);
@@ -1961,6 +1931,7 @@ export const getAllBookingsByVendor = async (req, res) => {
 
         const [orders, totalCount] = await Promise.all([
             Order.find({ vendorId })
+                .select(HIDE_WORK_CODES)
                 .sort(sortCriteria)
                 .skip(skip)
                 .limit(limitNum)

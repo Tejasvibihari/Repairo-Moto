@@ -9,7 +9,6 @@ const statusOptions = ['pending', 'approved', 'suspended'];
 
 const ReferralTable = ({ users }) => {
     const navigate = useNavigate();
-    console.log(users);
     const [userStatuses, setUserStatuses] = useState(
         users.reduce((acc, user) => ({ ...acc, [user._id]: user.status }), {})
     );
@@ -50,7 +49,7 @@ const ReferralTable = ({ users }) => {
     const filteredUsers = users.filter(user => user.accountType === accountTypeFilter);
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 p-6">
+        <div className="min-h-screen bg-gradient-to-br from-slate-50 to-amber-50 p-6">
             <div className="max-w-7xl mx-auto">
                 {/* Header */}
                 <div className="mb-8">
@@ -66,7 +65,7 @@ const ReferralTable = ({ users }) => {
                                 <p className="text-sm text-gray-600">Total Users</p>
                                 <p className="text-2xl font-bold text-gray-900">{filteredUsers.length}</p>
                             </div>
-                            <Users className="w-8 h-8 text-blue-500" />
+                            <Users className="w-8 h-8 text-amber-500" />
                         </div>
                     </div>
                     <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
@@ -74,10 +73,10 @@ const ReferralTable = ({ users }) => {
                             <div>
                                 <p className="text-sm text-gray-600">Total Approved</p>
                                 <p className="text-2xl font-bold text-gray-900">
-                                    ${filteredUsers.reduce((sum, user) => sum + user.approvedAmount, 0).toFixed(2)}
+                                    ₹{filteredUsers.reduce((sum, user) => sum + (user.referralAmount || 0), 0).toFixed(2)}
                                 </p>
                             </div>
-                            <Building2 className="w-8 h-8 text-blue-500" />
+                            <Building2 className="w-8 h-8 text-amber-500" />
                         </div>
                     </div>
                     <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
@@ -85,7 +84,7 @@ const ReferralTable = ({ users }) => {
                             <div>
                                 <p className="text-sm text-gray-600">Pending Amount</p>
                                 <p className="text-2xl font-bold text-gray-900">
-                                    ${filteredUsers.reduce((sum, user) => sum + user.pendingReferralAmount, 0).toFixed(2)}
+                                    ₹{filteredUsers.reduce((sum, user) => sum + (user.pendingReferralAmount || 0), 0).toFixed(2)}
                                 </p>
                             </div>
                             <Mail className="w-8 h-8 text-yellow-500" />
@@ -96,10 +95,10 @@ const ReferralTable = ({ users }) => {
                             <div>
                                 <p className="text-sm text-gray-600">Total Withdrawn</p>
                                 <p className="text-2xl font-bold text-gray-900">
-                                    ${filteredUsers.reduce((sum, user) => sum + user.totalWithdrawn, 0).toFixed(2)}
+                                    ₹{filteredUsers.reduce((sum, user) => sum + (user.totalWithdrawn || 0), 0).toFixed(2)}
                                 </p>
                             </div>
-                            <Phone className="w-8 h-8 text-purple-500" />
+                            <Phone className="w-8 h-8 text-amber-500" />
                         </div>
                     </div>
                 </div>
@@ -179,7 +178,7 @@ const ReferralTable = ({ users }) => {
                                         <td className="px-6 py-4">
                                             <div className="flex items-center space-x-3">
                                                 <div className="flex-shrink-0">
-                                                    <div className="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
+                                                    <div className="w-10 h-10 bg-gradient-to-r from-amber-500 to-amber-600 rounded-full flex items-center justify-center">
                                                         <span className="text-white font-semibold text-sm">
                                                             {(user.firstName?.[0] || user.email?.[0] || '?').toUpperCase()}{user.lastName?.[0]?.toUpperCase() || ''}
                                                         </span>
@@ -223,7 +222,7 @@ const ReferralTable = ({ users }) => {
 
                                         {/* Total Referrals */}
                                         <td className="px-6 py-4 text-center">
-                                            <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-blue-100 text-blue-800 text-sm font-semibold">
+                                            <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-amber-100 text-amber-800 text-sm font-semibold">
                                                 {user.referralCount ?? 0}
                                             </span>
                                         </td>
@@ -231,28 +230,28 @@ const ReferralTable = ({ users }) => {
                                         {/* Pending Amount */}
                                         <td className="px-6 py-4 text-right">
                                             <span className="text-sm font-medium text-yellow-600">
-                                                ${Number(user.pendingReferralAmount || 0).toFixed(2)}
+                                                ₹{Number(user.pendingReferralAmount || 0).toFixed(2)}
                                             </span>
                                         </td>
 
                                         {/* Approved Amount */}
                                         <td className="px-6 py-4 text-right">
-                                            <span className="text-sm font-medium text-blue-600">
-                                                ${Number(user.referralAmount || 0).toFixed(2)}
+                                            <span className="text-sm font-medium text-amber-600">
+                                                ₹{Number(user.referralAmount || 0).toFixed(2)}
                                             </span>
                                         </td>
 
                                         {/* Withdraw Amount */}
                                         <td className="px-6 py-4 text-right">
                                             <span className="text-sm font-medium text-green-600">
-                                                ${Number(user.totalWithdrawn || 0).toFixed(2)}
+                                                ₹{Number(user.totalWithdrawn || 0).toFixed(2)}
                                             </span>
                                         </td>
                                         <td className="px-6 py-4 text-right">
                                             {user.withdrawalRequests && user.withdrawalRequests.length > 0 ? (
                                                 user.withdrawalRequests.some(req => req.status === "pending") ? (
                                                     <span className="text-sm font-medium text-orange-600">
-                                                        ${user.withdrawalRequests
+                                                        ₹{user.withdrawalRequests
                                                             .filter(req => req.status === "pending")
                                                             .reduce((sum, req) => sum + req.amount, 0)
                                                             .toFixed(2)}
@@ -271,7 +270,7 @@ const ReferralTable = ({ users }) => {
                                             <div className="flex items-center justify-center space-x-2">
                                                 <button
                                                     onClick={() => handleAction('view', user._id)}
-                                                    className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors duration-150"
+                                                    className="p-1.5 text-amber-600 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors duration-150"
                                                     title="View Details"
                                                 >
                                                     <Eye className="w-4 h-4" />

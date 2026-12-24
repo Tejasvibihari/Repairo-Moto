@@ -3,6 +3,7 @@ import { createUser, editUser, rateEmployee, getRatingStatus, getAllUser, getAll
 import { userUpload } from "../Middleware/userMulter.js";
 import authUser from "../Middleware/authUser.js";
 import authAdmin from "../Middleware/authAdmin.js";
+import authGeneric from "../Middleware/authGeneric.js";
 import { sendPhoneOtp, verifyPhoneOtp, verifyFirebasePhone } from "../Controllers/phoneAuthController.js";
 import { getOrderTracking } from "../Controllers/orderTrackingController.js";
 import { requirePermission } from '../Middleware/requirePermission.js';
@@ -26,9 +27,9 @@ router.post('/account/find', findUserByEmail);
 router.post('/account/action', accountAction);
 
 
-router.get("/getalluser/:referalcode", getAllUserByReferralCode);
+router.get("/getalluser/:referalcode", authGeneric, getAllUserByReferralCode);
 router.put('/update-profile', authUser, userUpload.single('profileImage'), editUser)
-router.get('/get-user-by-id/:userId', getUserById)
+router.get('/get-user-by-id/:userId', authGeneric, getUserById)
 
 router.get('/withdrawal-history/:userId', authUser, getWithdraHistory);
 router.post('/withdrawal-request/:userId', authUser, withdrawRequest);

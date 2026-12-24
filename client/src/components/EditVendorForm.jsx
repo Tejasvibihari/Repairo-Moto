@@ -4,10 +4,9 @@ import { Store } from 'lucide-react';
 import axiosClient from '../service/axiosClient';
 import AlertSnackBar from './ui/AlertSnackBar';
 import CircularLoading from './ui/CircularLoading';
-import { useDispatch } from 'react-redux';
-import { setVendor } from '../app/slice/vendorSlice';
+import { errorMessage } from '../utils/errorMessage';
 
-export default function EditVendorForm({ initialData }) {
+export default function EditVendorForm({ initialData, onSuccess }) {
     const [formData, setFormData] = useState({
         firstName: initialData?.firstName || '',
         lastName: initialData?.lastName || '',
@@ -25,7 +24,6 @@ export default function EditVendorForm({ initialData }) {
     const [snackBarOpen, setSnackBarOpen] = useState(false); // State to control Snackbar visibility
     const [snackBarMessage, setSnackBarMessage] = useState(''); // State to store Snackbar message
     const [snackBarSeverity, setSnackBarSeverity] = useState('success'); // State to store Snackbar severity
-    const dispatch = useDispatch();
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -44,7 +42,6 @@ export default function EditVendorForm({ initialData }) {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        console.log('Form Data:', formData);
         setLoading(true);
         try {
             const response = await axiosClient.put(`/api/vendor/updatevendor/${initialData._id}`, formData,
@@ -54,17 +51,14 @@ export default function EditVendorForm({ initialData }) {
                     },
                 }
             )
-            console.log(response);
-            console.log(response.data.message);
-            // dispatch(setVendor(response.data.vendor));
             setSnackBarMessage(response.data.message);
             setSnackBarSeverity('success');// Set severity to success
             setSnackBarOpen(true); // Open the Snackbar
             setLoading(false)
+            onSuccess?.(response.data);
 
         } catch (error) {
-            console.log(error)
-            setSnackBarMessage(error.message); // Set the message to display in the Snackbar
+            setSnackBarMessage(errorMessage(error, 'The vendor could not be updated.'));
             setSnackBarSeverity("error"); // Set the message to display in the Snackbar
             setSnackBarOpen(true)
             setLoading(false)

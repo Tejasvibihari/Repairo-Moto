@@ -1,3 +1,4 @@
+import { photoUrl } from '../../utils/photo';
 import { useState } from 'react';
 import { User, Phone, Mail, MapPin, CreditCard, Star, Calendar, Shield, Settings } from 'lucide-react';
 import { useParams } from 'react-router-dom';
@@ -14,9 +15,7 @@ const EmployeeDetail = () => {
             try {
                 setLoading(true);
                 const response = await axiosClient.get(`/api/admin/employee/getemployee/id/${id}`);
-                // console.log(response.data.employees);
                 setEmployee(response.data.employee);
-                console.log(response)
                 setLoading(false);
             } catch (error) {
                 setLoading(false);
@@ -62,13 +61,13 @@ const EmployeeDetail = () => {
     return (
         <div className="max-w-4xl mx-auto bg-white rounded-2xl shadow-xl overflow-hidden">
             {/* Header Section */}
-            <div className="bg-gradient-to-r from-blue-600 to-purple-600 p-8 text-white relative">
+            <div className="bg-gradient-to-r from-amber-600 to-amber-600 p-8 text-white relative">
                 <div className="flex flex-col md:flex-row items-center gap-6">
                     <div className="relative">
                         <div className="w-32 h-32 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center overflow-hidden border-4 border-white/30">
                             {employee.profileImage ? (
                                 <img
-                                    src={`${import.meta.env.VITE_API_URL}${employee.profileImage}`}
+                                    src={photoUrl(employee.profileImage)}
                                     alt="Profile"
                                     className="w-full h-full object-cover"
                                     onError={(e) => {
@@ -86,7 +85,7 @@ const EmployeeDetail = () => {
 
                     <div className="text-center md:text-left flex-1">
                         <h1 className="text-3xl font-bold mb-2">{employee.firstName} {employee.lastName}</h1>
-                        <div className="flex flex-col md:flex-row gap-4 text-blue-100">
+                        <div className="flex flex-col md:flex-row gap-4 text-amber-100">
                             <span className="bg-white/20 px-3 py-1 rounded-full text-sm font-medium capitalize">
                                 {employee.position}
                             </span>
@@ -122,8 +121,8 @@ const EmployeeDetail = () => {
                             key={id}
                             onClick={() => setActiveTab(id)}
                             className={`flex items-center gap-2 px-6 py-4 font-medium transition-colors ${activeTab === id
-                                ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50'
-                                : 'text-gray-600 hover:text-blue-600 hover:bg-gray-50'
+                                ? 'text-amber-600 border-b-2 border-amber-600 bg-amber-50'
+                                : 'text-gray-600 hover:text-amber-600 hover:bg-gray-50'
                                 }`}
                         >
                             <Icon size={18} />
@@ -175,7 +174,7 @@ const EmployeeDetail = () => {
                                 </div>
                                 <div className="flex justify-between">
                                     <span className="text-gray-600">Referral Code</span>
-                                    <span className="font-medium text-blue-600">{employee.referralCode}</span>
+                                    <span className="font-medium text-amber-600">{employee.referralCode}</span>
                                 </div>
                             </div>
                         </div>
@@ -188,7 +187,7 @@ const EmployeeDetail = () => {
                             <h3 className="text-lg font-semibold text-gray-800 mb-4">Contact Information</h3>
                             <div className="space-y-4">
                                 <div className="flex items-center gap-3 p-4 bg-gray-50 rounded-lg">
-                                    <Mail className="text-blue-600" size={20} />
+                                    <Mail className="text-amber-600" size={20} />
                                     <div>
                                         <p className="text-sm text-gray-600">Email</p>
                                         <p className="font-medium">{employee.email}</p>
@@ -227,7 +226,7 @@ const EmployeeDetail = () => {
                         <div className="grid md:grid-cols-2 gap-6">
                             <div className="bg-gray-50 rounded-lg p-6">
                                 <h4 className="font-semibold mb-3 flex items-center gap-2">
-                                    <CreditCard size={20} className="text-blue-600" />
+                                    <CreditCard size={20} className="text-amber-600" />
                                     Aadhar Card
                                 </h4>
                                 <p className="text-gray-600 mb-4">Number: {formatAadhar(employee.aadhar)}</p>
@@ -303,13 +302,13 @@ const EmployeeDetail = () => {
                         <h3 className="text-lg font-semibold text-gray-800 mb-4">Account Activity</h3>
 
                         <div className="grid md:grid-cols-2 gap-6">
-                            <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-lg p-6">
+                            <div className="bg-gradient-to-br from-amber-50 to-amber-100 rounded-lg p-6">
                                 <div className="flex items-center gap-3 mb-3">
-                                    <Calendar className="text-blue-600" size={24} />
-                                    <h4 className="font-semibold text-blue-800">Account Created</h4>
+                                    <Calendar className="text-amber-600" size={24} />
+                                    <h4 className="font-semibold text-amber-800">Account Created</h4>
                                 </div>
-                                <p className="text-blue-700 font-medium">{formatDate(employee.createdAt)}</p>
-                                <p className="text-blue-600 text-sm mt-1">
+                                <p className="text-amber-700 font-medium">{formatDate(employee.createdAt)}</p>
+                                <p className="text-amber-600 text-sm mt-1">
                                     {Math.floor((new Date() - new Date(employee.createdAt)) / (1000 * 60 * 60 * 24))} days ago
                                 </p>
                             </div>
@@ -335,7 +334,7 @@ const EmployeeDetail = () => {
                                     <span className="text-gray-500 text-sm ml-auto">{formatDate(employee.updatedAt)}</span>
                                 </div>
                                 <div className="flex items-center gap-3 p-3 bg-white rounded-lg">
-                                    <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
+                                    <div className="w-2 h-2 bg-amber-500 rounded-full"></div>
                                     <span className="text-gray-700">Account created</span>
                                     <span className="text-gray-500 text-sm ml-auto">{formatDate(employee.createdAt)}</span>
                                 </div>

@@ -47,7 +47,6 @@ export default function BlogLivePreview({ title, content, banner }) {
                         <div className="border border-gray-300 rounded p-4">
                             {/* <p>Content goes here...</p> */}
                             <div dangerouslySetInnerHTML={{ __html: content || "<p>Content goes here...</p>" }} />
-                            {console.log("Live Preview Content:", content)}
 
 
                         </div>

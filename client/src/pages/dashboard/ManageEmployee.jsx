@@ -21,7 +21,6 @@ export default function ManageEmployee() {
         const fetchEmployees = async () => {
             try {
                 const response = await axiosClient.get('/api/admin/employee/getallemployee');
-                // console.log(response.data.employees);
                 dispatch(setEmployee(response.data.employees));
             } catch (error) {
                 setSnackBarMessage(error.response?.data?.message || "Unauthorized Access"); // Set the message to display in the Snackbar

@@ -9,7 +9,7 @@ import CircularLoading from "../../components/ui/CircularLoading";
 import { Link } from "react-router-dom";
 
 export default function Blog() {
-    const [loading, setLoading] = useState(false)
+    const [loading, setLoading] = useState(true)
     const [allBlogs, setAllBlogs] = useState([])
 
     useEffect(() => {
@@ -17,11 +17,11 @@ export default function Blog() {
             try {
                 setLoading(true);
                 const response = await axiosClient.get("/api/admin/blog/getallblog")
-                console.log(response.data.blogs)
                 setAllBlogs(response.data.blogs)
-                setLoading(false);
             } catch (error) {
                 console.log(error)
+            } finally {
+                setLoading(false);
             }
         }
         fetchBlogs()
@@ -75,7 +75,7 @@ export default function Blog() {
                                 <div key={idx} className="flex flex-col md:flex-row items-center shadow-md rounded-xl overflow-hidden hover:shadow-2xl transition-shadow duration-300 mb-6">
                                     <div className="md:w-2/5 w-full overflow-hidden">
                                         <img
-                                            src={`${import.meta.env.VITE_API_URL}${blog.banner}`}
+                                            src={blog.banner ? `${import.meta.env.VITE_API_URL}${blog.banner}` : '/images/Breadcrums.png'}
                                             alt={blog.title}
                                             className="w-full h-64 object-cover transform hover:scale-105 transition-transform duration-500 ease-in-out"
                                         />
@@ -89,7 +89,7 @@ export default function Blog() {
                                             <div className="flex items-center gap-2">
                                                 <Calendar size={18} />
                                                 <span>
-                                                    {new Date(blog.updatedAt).toLocaleDateString('en-GB', {
+                                                    {new Date(blog.createdAt).toLocaleDateString('en-GB', {
                                                         day: '2-digit',
                                                         month: 'short',
                                                         year: 'numeric',
@@ -116,23 +116,6 @@ export default function Blog() {
 
 
                     </div>
-
-                    {/* Pagination */}
-                    <motion.div
-                        className="flex justify-center mt-20"
-                        initial={{ opacity: 0, scale: 0.95 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ delay: 0.5 }}
-                    >
-                        <div className="flex items-center space-x-3">
-                            <a href="#" className="px-5 py-2 bg-primary text-white font-medium rounded-full shadow hover:bg-gray-800 transition-all duration-300">1</a>
-                            <a href="#" className="px-5 py-2 bg-gray-200 text-gray-700 font-medium rounded-full hover:bg-gray-300 transition-all duration-300">2</a>
-                            <a href="#" className="px-5 py-2 bg-gray-200 text-gray-700 font-medium rounded-full hover:bg-gray-300 transition-all duration-300">3</a>
-                            <a href="#" className="px-5 py-2 bg-gray-200 text-gray-700 font-medium rounded-full hover:bg-gray-300 transition-all duration-300">
-                                Next →
-                            </a>
-                        </div>
-                    </motion.div>
                 </div>
             </div >
 

@@ -123,8 +123,6 @@
 }
 .ej-play:hover { background: #fff; }
 .ej-play svg { width: 34px; height: 34px; padding: 6px; border-radius: 6px; background: #fff; }
-.ej-panel .ej-rating { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 15px; }
-.ej-rating span { display: inline-flex; gap: 2px; color: var(--gold); }
 .ej-panel .ej-cue { display: flex; align-items: center; gap: 8px; margin-top: 40px; font-size: 15px; font-weight: 600; color: var(--gold); }
 
 .ej-notes { margin-top: 24px; display: grid; gap: 14px; font-size: 16px; line-height: 1.5; }

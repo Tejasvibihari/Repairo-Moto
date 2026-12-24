@@ -16,6 +16,9 @@ export const employeeSlice = createSlice({
         addEmployee: (state, action) => {
             state.employee.push(action.payload);
         },
+        updateEmployee: (state, action) => {
+            state.employee = state.employee.map((e) => (e._id === action.payload._id ? action.payload : e));
+        },
         setLoading: (state, action) => {
             state.loading = action.payload;
         },
@@ -32,5 +35,5 @@ export const employeeSlice = createSlice({
     },
 });
 
-export const { setEmployee, setLoading, addEmployee, setError, setEmployeeSignOut } = employeeSlice.actions;
+export const { setEmployee, setLoading, addEmployee, updateEmployee, setError, setEmployeeSignOut } = employeeSlice.actions;
 export default employeeSlice.reducer; // Corrected export

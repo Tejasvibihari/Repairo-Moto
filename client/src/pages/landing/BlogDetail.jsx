@@ -68,12 +68,12 @@ export default function BlogDetail() {
                     <div className="max-w-6xl mx-auto bg-white p-6 sm:p-10 rounded-xl  space-y-8">
 
                         {/* Top Featured Image */}
-                        <img src={`${import.meta.env.VITE_API_URL}${blog.banner}`} alt={blog.title} className="w-full h-80 object-cover rounded-lg" />
+                        {blog.banner && <img src={`${import.meta.env.VITE_API_URL}${blog.banner}`} alt={blog.title} className="w-full h-80 object-cover rounded-lg" />}
 
                         {/* Metadata */}
                         <div className="flex items-center justify-between text-sm text-gray-800">
                             <span>By <strong>{blog.author}</strong></span>
-                            <span className="text-gray-900">{blog.date}</span>
+                            <span className="text-gray-900">{new Date(blog.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
                         </div>
 
                         {/* Title */}

@@ -59,12 +59,20 @@ const manualInvoiceSchema = new mongoose.Schema(
             bs: { type: String, trim: true },
         },
 
-        // ─── Mechanic (picked from the employees while creating the invoice) ──────
+        // ─── Mechanics (picked from the employees while creating the invoice) ─────
         // name / phone are a snapshot so the printed invoice never changes if the
         // employee is renamed or removed later.
-        mechanic: {
+        mechanics: [{
+            _id: false,
             id: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', default: null },
             name: { type: String, trim: true, maxlength: 100 },
+            phone: { type: String, trim: true, maxlength: 20 },
+        }],
+        // The same people in one field, for app versions that know only one mechanic:
+        // id and phone of the first, names of all ("Ravi, Aman"). Set by the server.
+        mechanic: {
+            id: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', default: null },
+            name: { type: String, trim: true, maxlength: 1000 },
             phone: { type: String, trim: true, maxlength: 20 },
         },
 
@@ -86,6 +94,7 @@ const manualInvoiceSchema = new mongoose.Schema(
                 quantity: { type: Number, min: 1 },
                 price: { type: Number, min: 0 },
                 discountPrice: { type: Number, default: 0, min: 0 },
+                discountType: { type: String },
                 effectivePrice: { type: Number, default: 0, min: 0 },
             },
         ],

@@ -64,15 +64,15 @@ export default function ReferralEarning() {
     return (
         <>
             <NavBar />
-            <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50">
+            <div className="min-h-screen bg-gradient-to-br from-amber-50 via-white to-amber-50">
                 {/* Hero Section */}
-                <div className="bg-gradient-to-r from-purple-600 via-blue-600 to-indigo-700 text-white py-16 md:py-24">
+                <div className="bg-gradient-to-r from-amber-600 via-amber-600 to-amber-700 text-white py-16 md:py-24">
                     <div className="max-w-7xl mx-auto px-4 md:px-8">
                         <div className="text-center mb-12">
                             <h1 className="text-4xl md:text-6xl font-bold mb-4 bg-gradient-to-r from-yellow-300 to-orange-300 bg-clip-text text-transparent">
                                 🚀 Repairo Moto Partnership
                             </h1>
-                            <p className="text-xl md:text-2xl text-blue-100 mb-8 max-w-4xl mx-auto">
+                            <p className="text-xl md:text-2xl text-amber-100 mb-8 max-w-4xl mx-auto">
                                 Refer friends or become a partner shop - Choose your way to earn with India's leading bike service platform
                             </p>
                         </div>
@@ -83,7 +83,7 @@ export default function ReferralEarning() {
                                 <button
                                     onClick={() => setActiveTab('customer')}
                                     className={`px-8 py-4 rounded-full font-semibold transition-all duration-300 ${activeTab === 'customer'
-                                        ? 'bg-white text-purple-600 shadow-lg'
+                                        ? 'bg-white text-amber-600 shadow-lg'
                                         : 'text-white hover:bg-white/20'
                                         }`}
                                 >
@@ -93,7 +93,7 @@ export default function ReferralEarning() {
                                 <button
                                     onClick={() => setActiveTab('shop')}
                                     className={`px-8 py-4 rounded-full font-semibold transition-all duration-300 ${activeTab === 'shop'
-                                        ? 'bg-white text-purple-600 shadow-lg'
+                                        ? 'bg-white text-amber-600 shadow-lg'
                                         : 'text-white hover:bg-white/20'
                                         }`}
                                 >
@@ -131,13 +131,13 @@ export default function ReferralEarning() {
                                         </div>
                                     </div>
                                     <div className="flex flex-col sm:flex-row gap-4">
-                                        {/* <button className="bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-600 hover:to-indigo-700 text-white font-semibold px-8 py-4 rounded-xl flex items-center justify-center transition-all duration-300 transform hover:scale-105 shadow-lg">
+                                        {/* <button className="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-semibold px-8 py-4 rounded-xl flex items-center justify-center transition-all duration-300 transform hover:scale-105 shadow-lg">
                                             <Share2 className="mr-2 h-5 w-5" />
                                             Share Now
                                         </button> */}
                                         <button
                                             onClick={() => document.getElementById('customer-how-it-works').scrollIntoView({ behavior: 'smooth' })}
-                                            className="bg-white border-2 border-purple-500 text-purple-600 font-semibold px-8 py-4 rounded-xl hover:bg-purple-50 transition-all duration-300"
+                                            className="bg-white border-2 border-amber-500 text-amber-600 font-semibold px-8 py-4 rounded-xl hover:bg-amber-50 transition-all duration-300"
                                         >
                                             Learn More
                                         </button>
@@ -146,7 +146,7 @@ export default function ReferralEarning() {
 
                                 {/* Right Illustration */}
                                 <div className="relative">
-                                    <div className="bg-gradient-to-br from-purple-100 to-blue-100 rounded-3xl p-8 relative overflow-hidden">
+                                    <div className="bg-gradient-to-br from-amber-100 to-amber-100 rounded-3xl p-8 relative overflow-hidden">
                                         <div className="absolute top-4 right-4">
                                             <div className="flex">
                                                 {[1, 2, 3, 4].map((i) => (
@@ -156,11 +156,11 @@ export default function ReferralEarning() {
                                         </div>
                                         <div className="bg-white rounded-2xl shadow-xl p-6 transform rotate-3 hover:rotate-0 transition-transform duration-300">
                                             <div className="flex items-center justify-between mb-4">
-                                                <div className="w-12 h-12 bg-purple-500 rounded-full flex items-center justify-center">
+                                                <div className="w-12 h-12 bg-amber-500 rounded-full flex items-center justify-center">
                                                     <Users className="text-white h-6 w-6" />
                                                 </div>
                                                 <div className="text-right">
-                                                    <div className="text-2xl font-bold text-purple-600">₹50</div>
+                                                    <div className="text-2xl font-bold text-amber-600">₹50</div>
                                                     <div className="text-sm text-gray-500">Per Referral</div>
                                                 </div>
                                             </div>
@@ -181,24 +181,24 @@ export default function ReferralEarning() {
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                                     {[
                                         {
-                                            icon: <Share2 className="h-8 w-8 text-purple-500" />,
+                                            icon: <Share2 className="h-8 w-8 text-amber-500" />,
                                             title: "Share Your Code",
                                             description: "Share your unique referral code with friends and family who could use our bike servicing."
                                         },
                                         {
-                                            icon: <Users className="h-8 w-8 text-purple-500" />,
+                                            icon: <Users className="h-8 w-8 text-amber-500" />,
                                             title: "Friend Books Service",
                                             description: "Your friend uses your referral code when booking their first service with Repairo Moto."
                                         },
                                         {
-                                            icon: <CreditCard className="h-8 w-8 text-purple-500" />,
+                                            icon: <CreditCard className="h-8 w-8 text-amber-500" />,
                                             title: "You Get Credits",
                                             description: "You earn ₹50 in credits that can be used in your next purchase or service booking!"
                                         }
                                     ].map((step, index) => (
                                         <div key={index} className="relative">
-                                            <div className="bg-gradient-to-br from-purple-50 to-blue-50 rounded-2xl p-8 text-center hover:shadow-xl transition-all duration-300 transform hover:-translate-y-2">
-                                                <div className="w-16 h-16 bg-gradient-to-r from-purple-400 to-blue-400 rounded-full flex items-center justify-center mx-auto mb-6 shadow-lg">
+                                            <div className="bg-gradient-to-br from-amber-50 to-amber-50 rounded-2xl p-8 text-center hover:shadow-xl transition-all duration-300 transform hover:-translate-y-2">
+                                                <div className="w-16 h-16 bg-gradient-to-r from-amber-400 to-amber-400 rounded-full flex items-center justify-center mx-auto mb-6 shadow-lg">
                                                     {step.icon}
                                                 </div>
                                                 <h3 className="text-xl font-bold mb-4 text-gray-800">{step.title}</h3>
@@ -206,7 +206,7 @@ export default function ReferralEarning() {
                                             </div>
                                             {index < 2 && (
                                                 <div className="hidden md:block absolute top-1/2 right-0 transform translate-x-1/2 -translate-y-1/2">
-                                                    <div className="w-8 h-0.5 bg-gradient-to-r from-purple-300 to-blue-300"></div>
+                                                    <div className="w-8 h-0.5 bg-gradient-to-r from-amber-300 to-amber-300"></div>
                                                 </div>
                                             )}
                                         </div>
@@ -269,14 +269,14 @@ export default function ReferralEarning() {
                                             commission: "₹149",
                                             subtitle: "Orders ≥ ₹3000",
                                             icon: <Wrench className="h-8 w-8" />,
-                                            color: "from-blue-400 to-cyan-500"
+                                            color: "from-amber-400 to-cyan-500"
                                         },
                                         {
                                             orderValue: "₹5000+",
                                             commission: "₹249",
                                             subtitle: "Orders ≥ ₹5000",
                                             icon: <Gift className="h-8 w-8" />,
-                                            color: "from-purple-400 to-pink-500"
+                                            color: "from-amber-400 to-pink-500"
                                         }
                                     ].map((tier, index) => (
                                         <div key={index} className="relative group">
@@ -295,7 +295,7 @@ export default function ReferralEarning() {
                                 </div>
 
                                 {/* Withdrawal Information */}
-                                <div className="bg-gradient-to-r from-green-400 to-blue-400 rounded-2xl p-8 text-center text-white">
+                                <div className="bg-gradient-to-r from-green-400 to-amber-400 rounded-2xl p-8 text-center text-white">
                                     <h3 className="text-2xl font-bold mb-4">💳 Easy Withdrawal Process</h3>
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                         <div>
@@ -319,7 +319,7 @@ export default function ReferralEarning() {
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                                     {[
                                         {
-                                            icon: <Bell className="h-8 w-8 text-blue-500" />,
+                                            icon: <Bell className="h-8 w-8 text-amber-500" />,
                                             title: "🔔 Booking Alerts",
                                             description: "हर बुकिंग का SMS आपको मिलेगा – एक बुकिंग के समय और एक सर्विस पूरी होने पर।",
                                             features: ["Real-time SMS notifications", "Booking confirmation alerts", "Service completion updates"]
@@ -331,7 +331,7 @@ export default function ReferralEarning() {
                                             features: ["Weekly commission settlement", "Direct UPI withdrawal", "Transparent payment tracking"]
                                         },
                                         {
-                                            icon: <QrCode className="h-8 w-8 text-purple-500" />,
+                                            icon: <QrCode className="h-8 w-8 text-amber-500" />,
                                             title: "📍 QR Code Setup",
                                             description: "QR Code लगवाने के लिए आज ही संपर्क करें!",
                                             features: ["Free QR code installation", "Custom shop branding", "Easy customer booking"]
@@ -370,13 +370,13 @@ export default function ReferralEarning() {
                         {/* Call to Action */}
                         <div className="py-16">
                             <div className="max-w-4xl mx-auto px-4 md:px-8 text-center">
-                                <div className="bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 rounded-3xl p-8 md:p-12 text-white">
+                                <div className="bg-gradient-to-r from-amber-500 via-amber-500 to-pink-500 rounded-3xl p-8 md:p-12 text-white">
                                     <h2 className="text-3xl md:text-4xl font-bold mb-6">Ready to Partner with Us?</h2>
                                     <p className="text-xl mb-8 opacity-90">
                                         Join thousands of shop owners who are already earning with Repairo Moto
                                     </p>
                                     <div className="flex flex-col sm:flex-row gap-4 justify-center">
-                                        <a href="tel:+919229207021" className="bg-white text-purple-600 font-bold px-8 py-4 rounded-xl hover:bg-gray-100 transition-all duration-300 transform hover:scale-105 shadow-lg">
+                                        <a href="tel:+919229207021" className="bg-white text-amber-600 font-bold px-8 py-4 rounded-xl hover:bg-gray-100 transition-all duration-300 transform hover:scale-105 shadow-lg">
                                             <Smartphone className="inline mr-2 h-5 w-5" />
                                             Call: +91 9229207021
                                         </a>

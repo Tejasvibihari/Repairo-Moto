@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import axiosClient from '../service/axiosClient';
 import AlertSnackBar from './ui/AlertSnackBar';
+import { COMPANY } from '../utils/invoiceHtml';
+import { formUnitPrice, toFormDiscount } from '../utils/orderHelpers';
 
 const GenerateInvoiceForm = () => {
     const [loading, setLoading] = useState(false);
@@ -12,15 +14,6 @@ const GenerateInvoiceForm = () => {
     const [orderData, setOrderData] = useState({});
     const [partsAndServices, setPartsAndServices] = useState([]);
     const [customerDetails, setCustomerDetails] = useState({});
-    const [fromDetails] = useState({
-        companyName: "Repairo Moto",
-        address: "123 Mechanic Street, Workshop Area",
-        city: "New Delhi",
-        pin: "110001",
-        contactNo: "011-12345678",
-        email: "contact@expressbikeservice.com",
-        gstNo: "27AADCB2230M1ZT"
-    });
     const [invoiceDetails, setInvoiceDetails] = useState({
         invoiceDate: new Date().toISOString().slice(0, 10)
     });
@@ -28,6 +21,7 @@ const GenerateInvoiceForm = () => {
     const [totalDiscountType, setTotalDiscountType] = useState("percentage");
 
     // GST state (rates as percentages)
+    const [couponCode, setCouponCode] = useState('');
     const [sgstRate, setSgstRate] = useState(9);
     const [cgstRate, setCgstRate] = useState(9);
 
@@ -53,8 +47,7 @@ const GenerateInvoiceForm = () => {
                     name: service.serviceName,
                     quantity: service.quantity,
                     price: service.price,
-                    discountPrice: service.discountPrice || 0,
-                    discountType: 'amount'
+                    ...toFormDiscount(service)
                 })) || [];
 
                 const parts = data.partsUsed?.map(part => ({
@@ -62,15 +55,15 @@ const GenerateInvoiceForm = () => {
                     name: part.partName,
                     quantity: part.quantity,
                     price: part.price,
-                    discountPrice: part.discountPrice,
-                    discountType: part.discountType || 'amount'
+                    ...toFormDiscount(part)
                 })) || [];
 
                 setPartsAndServices([...parts, ...servicesProvided]);
 
                 setTotalDiscount(data?.total?.discount || 0);
-                setTotalDiscountType(data?.total?.discountType || 'percentage');
+                setTotalDiscountType(data?.total?.discount ? 'amount' : 'percentage');
 
+                setCouponCode(data?.coupon?.code || '');
                 if (data?.total?.sgstRate) setSgstRate(data.total.sgstRate);
                 if (data?.total?.cgstRate) setCgstRate(data.total.cgstRate);
 
@@ -93,11 +86,7 @@ const GenerateInvoiceForm = () => {
     // Total after item-level discounts (still exclusive of tax conceptually, but will be used to apply overall discount)
     const calculateTotalAfterItemDiscounts = () => {
         return partsAndServices.reduce((total, item) => {
-            const priceAfterDiscount =
-                item.discountType === 'percentage'
-                    ? item.price - (item.price * item.discountPrice / 100)
-                    : item.price - item.discountPrice;
-            return total + (priceAfterDiscount * item.quantity);
+            return total + (formUnitPrice(item) * item.quantity);
         }, 0);
     };
 
@@ -185,6 +174,7 @@ const GenerateInvoiceForm = () => {
 
             const response = await axiosClient.put(`api/admin/order/${id}/update-order/generate-invoice`, {
                 invoiceDetails,
+                customerDetails: { name: customerDetails.name, contactNo: customerDetails.contactNo, city: customerDetails.city },
                 partsAndServices,
                 total: {
                     subTotal: subtotal,
@@ -200,7 +190,6 @@ const GenerateInvoiceForm = () => {
                     referralDiscount: 0
                 }
             });
-            console.log(response.message);
             setSnackBarMessage(response.data.message || 'Invoice generated successfully!');
             setSnackBarSeverity('success');
             setSnackBarOpen(true);
@@ -305,7 +294,7 @@ const GenerateInvoiceForm = () => {
                                             <label className="block text-sm font-medium text-gray-700 mb-1">Company Name</label>
                                             <input
                                                 type="text"
-                                                value={fromDetails.companyName}
+                                                value={`${COMPANY.name} (${COMPANY.legalName})`}
                                                 readOnly
                                                 className="w-full p-2 border border-gray-300 rounded-lg bg-gray-100"
                                             />
@@ -314,37 +303,17 @@ const GenerateInvoiceForm = () => {
                                             <label className="block text-sm font-medium text-gray-700 mb-1">Address</label>
                                             <input
                                                 type="text"
-                                                value={fromDetails.address}
+                                                value={`${COMPANY.addressLine1} ${COMPANY.addressLine2}`}
                                                 readOnly
                                                 className="w-full p-2 border border-gray-300 rounded-lg bg-gray-100"
                                             />
                                         </div>
                                         <div className="grid grid-cols-2 gap-4">
                                             <div>
-                                                <label className="block text-sm font-medium text-gray-700 mb-1">City</label>
-                                                <input
-                                                    type="text"
-                                                    value={fromDetails.city}
-                                                    readOnly
-                                                    className="w-full p-2 border border-gray-300 rounded-lg bg-gray-100"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="block text-sm font-medium text-gray-700 mb-1">PIN</label>
-                                                <input
-                                                    type="text"
-                                                    value={fromDetails.pin}
-                                                    readOnly
-                                                    className="w-full p-2 border border-gray-300 rounded-lg bg-gray-100"
-                                                />
-                                            </div>
-                                        </div>
-                                        <div className="grid grid-cols-2 gap-4">
-                                            <div>
                                                 <label className="block text-sm font-medium text-gray-700 mb-1">Contact No</label>
                                                 <input
                                                     type="text"
-                                                    value={fromDetails.contactNo}
+                                                    value={COMPANY.phone}
                                                     readOnly
                                                     className="w-full p-2 border border-gray-300 rounded-lg bg-gray-100"
                                                 />
@@ -353,7 +322,7 @@ const GenerateInvoiceForm = () => {
                                                 <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
                                                 <input
                                                     type="text"
-                                                    value={fromDetails.email}
+                                                    value={COMPANY.email}
                                                     readOnly
                                                     className="w-full p-2 border border-gray-300 rounded-lg bg-gray-100"
                                                 />
@@ -363,7 +332,7 @@ const GenerateInvoiceForm = () => {
                                             <label className="block text-sm font-medium text-gray-700 mb-1">GST No</label>
                                             <input
                                                 type="text"
-                                                value={fromDetails.gstNo}
+                                                value={COMPANY.gst}
                                                 readOnly
                                                 className="w-full p-2 border border-gray-300 rounded-lg bg-gray-100"
                                             />
@@ -385,7 +354,7 @@ const GenerateInvoiceForm = () => {
                                         <input
                                             type="text"
                                             name="name"
-                                            value={customerDetails.name}
+                                            value={customerDetails.name || ''}
                                             onChange={handleCustomerDetailsChange}
                                             className="w-full p-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"
                                         />
@@ -396,7 +365,7 @@ const GenerateInvoiceForm = () => {
                                         <input
                                             type="text"
                                             name="contactNo"
-                                            value={customerDetails.contactNo}
+                                            value={customerDetails.contactNo || ''}
                                             onChange={handleCustomerDetailsChange}
                                             className="w-full p-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"
                                         />
@@ -407,7 +376,7 @@ const GenerateInvoiceForm = () => {
                                         <input
                                             type="text"
                                             name="city"
-                                            value={customerDetails.city}
+                                            value={customerDetails.city || ''}
                                             onChange={handleCustomerDetailsChange}
                                             className="w-full p-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"
                                         />
@@ -418,9 +387,9 @@ const GenerateInvoiceForm = () => {
                                         <input
                                             type="text"
                                             name="vehicleDetails"
-                                            value={customerDetails.vehicleDetails}
-                                            onChange={handleCustomerDetailsChange}
-                                            className="w-full p-2 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500"
+                                            value={customerDetails.vehicleDetails || ''}
+                                            readOnly
+                                            className="w-full p-2 border border-gray-300 rounded-lg bg-gray-100"
                                         />
                                     </div>
                                 </div>
@@ -530,9 +499,7 @@ const GenerateInvoiceForm = () => {
                                                     </td>
                                                     <td className="p-3 border-b border-gray-200 font-medium">
                                                         ₹{(
-                                                            item.discountType === 'percentage'
-                                                                ? (item.price - (item.price * item.discountPrice / 100)) * item.quantity
-                                                                : (item.price - item.discountPrice) * item.quantity
+                                                            formUnitPrice(item) * item.quantity
                                                         ).toFixed(2)}
                                                     </td>
                                                     <td className="p-3 border-b border-gray-200">
@@ -637,6 +604,12 @@ const GenerateInvoiceForm = () => {
                                 </div>
                             </div>
                         </div>
+
+                        {couponCode && (
+                            <p className="mb-4 text-center text-sm text-gray-600">
+                                Coupon <b>{couponCode}</b> is taken off when you save. The GST is then worked out on the lower amount.
+                            </p>
+                        )}
 
                         <div className="flex justify-center">
                             <button

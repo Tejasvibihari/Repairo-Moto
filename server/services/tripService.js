@@ -25,6 +25,7 @@ import axios from "axios";
 import Trip from "../Models/tripModel.js";
 import Order from "../Models/orderModel.js";
 import Employee from "../Models/employeeModel.js";
+import Attendance from "../Models/attendanceModel.js";
 import { haversineM, isValidLatLng, toKm } from "../Utils/geo.js";
 import { istDateKey } from "../Utils/attendanceUtils.js";
 import { isTrackable } from "./trackingService.js";
@@ -295,6 +296,9 @@ export async function startTrip({ employeeId, orderId, lat, lng }) {
     if (!emp) throw new TripError("NOT_FOUND", "Employee not found.", 404);
     if (!isTrackable(emp.position)) throw new TripError("NOT_TRACKABLE", "Only mechanics and delivery partners can start a trip.", 403);
     if (!emp.isOnline) {
+        const day = await Attendance.findOne({ employeeId, date: istDateKey() }).select("checkIn checkOut breaks").lean();
+        const working = day?.checkIn?.at && !day.checkOut?.at && !(day.breaks || []).some((b) => !b.end);
+        if (working) throw new TripError("NO_LOCATION", "Your phone is not sharing its location. Allow location \"all the time\" for the app, then try again.", 409);
         throw new TripError("NOT_ONLINE", "Mark your attendance (or resume from your break) before you start.", 409);
     }
 

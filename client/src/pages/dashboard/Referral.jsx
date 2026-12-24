@@ -12,7 +12,6 @@ export default function Referral() {
         const getAllUser = async () => {
             try {
                 const res = await axiosClient.get('/api/user/getalluser');
-                console.log(res.data.users);
                 setAlluser(res.data.users);
             } catch (error) {
                 console.error("Error fetching users:", error);

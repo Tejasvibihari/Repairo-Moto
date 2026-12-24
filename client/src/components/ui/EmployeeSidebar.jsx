@@ -60,7 +60,8 @@ const EmployeeSidebar = ({ children }) => {
 
     const activeGroup = menu.find((e) => e.group && e.items.some((i) => i.id === activeItem?.id))?.group;
     const isProfile = location.pathname.startsWith('/employee/profile');
-    const pageTitle = isProfile ? 'Profile' : activeItem?.label || 'Dashboard';
+    const otherTitle = location.pathname.startsWith('/employee/generate-invoice') ? 'Generate Invoice' : location.pathname.startsWith('/employee/edit-blog') ? 'Edit Blog' : 'Dashboard';
+    const pageTitle = isProfile ? 'Profile' : activeItem?.label || otherTitle;
 
     useEffect(() => {
         if (activeGroup) {

@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { LoaderCircle, RefreshCw } from 'lucide-react';
 import { adminOperationsApi, apiError } from '../../service/adminOperationsApi';
+import { istToday } from '../../utils/istDate';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = istToday;
 const imageUrl = (path) => path ? `${import.meta.env.VITE_API_URL}${path}` : '';
 const initials = (name = '') => name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase();
 

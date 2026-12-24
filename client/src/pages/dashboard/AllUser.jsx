@@ -21,9 +21,10 @@ export default function AllUser() {
                     new Date(b.createdAt) - new Date(a.createdAt)
                 );
                 setAllUsers(sortedUsers);
-                setLoading(false);
             } catch (error) {
                 console.log(error);
+            } finally {
+                setLoading(false);
             }
         }
         fetchAllUsers();
@@ -52,8 +53,11 @@ export default function AllUser() {
     };
 
     const filteredUsers = users.filter(user => {
-        const matchesSearch = user.firstName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            user.lastName?.toLowerCase().includes(searchTerm.toLowerCase());
+        const term = searchTerm.trim().toLowerCase();
+        const digits = term.replace(/\D/g, '');
+        const matchesSearch = [`${user.firstName || ''} ${user.lastName || ''}`, user.businessName, user.email]
+            .some((v) => v?.toLowerCase().includes(term))
+            || (digits.length > 2 && String(user.phone || '').includes(digits));
         const matchesStatus = statusFilter ? user.status === statusFilter : true;
         const matchesAccountType = user.accountType === accountType;
         return matchesSearch && matchesStatus && matchesAccountType;
@@ -75,7 +79,7 @@ export default function AllUser() {
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50">
+            <div className="min-h-screen bg-gradient-to-br from-amber-50 via-white to-amber-50">
                 <div className="container mx-auto px-4 py-8">
                     <div className="flex items-center justify-center min-h-[60vh]">
                         <div className="text-center space-y-6">
@@ -96,12 +100,12 @@ export default function AllUser() {
     }
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50">
+        <div className="min-h-screen bg-gradient-to-br from-amber-50 via-white to-amber-50">
             <div className="container mx-auto px-4 py-8 space-y-8">
                 {/* Header Section */}
                 {/* <div className="text-center space-y-4">
                     <div className="flex items-center justify-center space-x-3">
-                        <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-xl flex items-center justify-center">
+                        <div className="w-12 h-12 bg-gradient-to-br from-amber-500 to-amber-600 rounded-xl flex items-center justify-center">
                             <Users className="w-6 h-6 text-white" />
                         </div>
                         <div>
@@ -121,8 +125,8 @@ export default function AllUser() {
                                         <p className="text-sm font-medium text-gray-600">Total Users</p>
                                         <p className="text-2xl font-bold text-gray-900">{users.length}</p>
                                     </div>
-                                    <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
-                                        <Users className="w-5 h-5 text-blue-600" />
+                                    <div className="w-10 h-10 bg-amber-100 rounded-lg flex items-center justify-center">
+                                        <Users className="w-5 h-5 text-amber-600" />
                                     </div>
                                 </div>
                             </div>
@@ -177,10 +181,10 @@ export default function AllUser() {
                                     <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
                                     <input
                                         type="text"
-                                        placeholder="Search by name..."
+                                        placeholder="Search by name, phone or e-mail"
                                         value={searchTerm}
                                         onChange={(e) => setSearchTerm(e.target.value)}
-                                        className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-gray-50 focus:bg-white"
+                                        className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all duration-200 bg-gray-50 focus:bg-white"
                                     />
                                 </div>
 
@@ -188,7 +192,7 @@ export default function AllUser() {
                                 <select
                                     value={statusFilter}
                                     onChange={(e) => setStatusFilter(e.target.value)}
-                                    className="px-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-gray-50 focus:bg-white min-w-[140px]"
+                                    className="px-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all duration-200 bg-gray-50 focus:bg-white min-w-[140px]"
                                 >
                                     <option value="">All Status</option>
                                     <option value="pending">Pending</option>
@@ -242,7 +246,7 @@ export default function AllUser() {
                                         setSearchTerm('');
                                         setStatusFilter('');
                                     }}
-                                    className="text-sm text-blue-600 hover:text-blue-700 font-medium"
+                                    className="text-sm text-amber-600 hover:text-amber-700 font-medium"
                                 >
                                     Clear filters
                                 </button>

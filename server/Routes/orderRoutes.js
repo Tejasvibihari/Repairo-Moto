@@ -36,10 +36,20 @@ import shopGate from "../Middleware/shopGate.js";
 import authUser from "../Middleware/authUser.js";
 import authGeneric from "../Middleware/authGeneric.js";
 import { uploadSingle } from "../Middleware/photoUpload.js";
-import { requirePermission, staffNeeds } from '../Middleware/requirePermission.js';
+import { requirePermission } from '../Middleware/requirePermission.js';
+import { orderAccess, selfOr } from '../Middleware/orderAccess.js';
 import { addJob, getJobStaff, removeJob } from '../Controllers/jobController.js';
 
 const router = express.Router();
+
+// Who may do what with ONE order. Admins always may.
+const canRead = orderAccess({
+    people: ['customer', 'vendor', 'assigned', 'job'],
+    permissions: ['orders.view', 'orders.reschedule', 'invoices.manage', 'chat.reply', 'tracking.view'],
+});
+const canWork = orderAccess({ people: ['assigned'], permissions: ['orders.manage'] });
+const canTakeCash = orderAccess({ people: ['assigned'], permissions: ['orders.manage', 'invoices.manage'] });
+const canPriceParts = orderAccess({ people: ['vendor'], permissions: ['orders.manage'] });
 
 // -------------------------------------------------------------------
 // ORDER CREATION
@@ -51,7 +61,7 @@ router.post("/userorder", authUser, shopGate, userOrder);
 // ORDER RETRIEVAL
 // -------------------------------------------------------------------
 router.get("/getallorder", authAdmin, requirePermission('orders.view'), getAllBookings);
-router.get("/getorderbyid/:id", getOrderById);
+router.get("/getorderbyid/:id", authGeneric, canRead, getOrderById);
 router.get('/all', authUser, getOrderByUserId);
 
 // -------------------------------------------------------------------
@@ -62,7 +72,7 @@ router.get('/all', authUser, getOrderByUserId);
  * @route   PUT /:id/mechanic-arrived
  * @desc    Mechanic confirms arrival. Status: Mechanic Assigned → Mechanic Arrived
  */
-router.put('/:id/mechanic-arrived', confirmMechanicArrival);
+router.put('/:id/mechanic-arrived', authGeneric, canWork, confirmMechanicArrival);
 
 /**
  * @route   POST /:id/request-work-start
@@ -71,7 +81,7 @@ router.put('/:id/mechanic-arrived', confirmMechanicArrival);
  *          If called again (retry/app restart), any old temp photo is deleted first.
  * @files   beforePhoto (multipart, image)
  */
-router.post('/:id/request-work-start', uploadSingle('beforePhoto'), requestWorkStart);
+router.post('/:id/request-work-start', authGeneric, canWork, uploadSingle('beforePhoto'), requestWorkStart);
 
 /**
  * @route   POST /:id/verify-work-start
@@ -79,7 +89,7 @@ router.post('/:id/request-work-start', uploadSingle('beforePhoto'), requestWorkS
  *          Status: Mechanic Arrived → In Progress
  * @body    { otp: string }
  */
-router.post('/:id/verify-work-start', verifyWorkStart);
+router.post('/:id/verify-work-start', authGeneric, canWork, verifyWorkStart);
 
 /**
  * @route   POST /:id/complete-work
@@ -89,35 +99,35 @@ router.post('/:id/verify-work-start', verifyWorkStart);
  *          Status: In Progress → Work Completed
  * @files   afterPhoto (multipart, image)
  */
-router.post('/:id/complete-work', uploadSingle('afterPhoto'), markWorkComplete);
+router.post('/:id/complete-work', authGeneric, canWork, uploadSingle('afterPhoto'), markWorkComplete);
 
 /**
  * @route   POST /:id/confirm-completion
  * @desc    Customer submits completion OTP. On success temp photo → afterPhotos[].
  *          Status: Work Completed → Completed
  * @body    { otp: string }
- * @access  Private (authUser)
+ * @access  Private (assigned mechanic, office staff or the customer)
  */
-router.post('/:id/confirm-completion', confirmWorkCompletion);
+router.post('/:id/confirm-completion', authGeneric, orderAccess({ people: ['customer', 'assigned'], permissions: ['orders.manage'] }), confirmWorkCompletion);
 
 /**
  * @route   POST /:id/resend-work-start-otp
  * @desc    Regenerates work-start OTP. Existing temp before-photo is preserved.
  *          Returns 400 if no pending photo exists (mechanic must re-initiate flow).
  */
-router.post('/:id/resend-work-start-otp', resendWorkStartOtp);
+router.post('/:id/resend-work-start-otp', authGeneric, canWork, resendWorkStartOtp);
 
 /**
  * @route   POST /:id/resend-completion-otp
  * @desc    Regenerates completion OTP. Existing temp after-photo is preserved.
  *          Returns 400 if no pending photo exists (mechanic must re-initiate flow).
  */
-router.post('/:id/resend-completion-otp', resendCompletionOtp);
+router.post('/:id/resend-completion-otp', authGeneric, canWork, resendCompletionOtp);
 
 // -------------------------------------------------------------------
 // COD PAYMENT
 // -------------------------------------------------------------------
-router.post('/:id/mark-paid-cod', markPaidCod);
+router.post('/:id/mark-paid-cod', authGeneric, canTakeCash, markPaidCod);
 
 // -------------------------------------------------------------------
 // ADMIN ASSIGNMENT & STATUS
@@ -125,7 +135,7 @@ router.post('/:id/mark-paid-cod', markPaidCod);
 router.put("/update/updateMechanic/:id", authAdmin, requirePermission('orders.manage'), updateMechanic);
 router.put("/updateDelivery/:id", authAdmin, requirePermission('orders.manage'), updateDelivery);
 router.put("/updateVendor/:id", authAdmin, requirePermission('orders.manage'), updateVendor);
-router.put("/updateStatus/:id", authGeneric, staffNeeds('orders.manage', 'orders.assigned'), updateOrderStatus);
+router.put("/updateStatus/:id", authAdmin, requirePermission('orders.manage'), updateOrderStatus);
 
 //---------------------------------------------------------------------
 // FORCE UPDATE STATUS
@@ -141,17 +151,17 @@ router.delete('/:id/jobs/:jobId', authAdmin, requirePermission('orders.manage'),
 // -------------------------------------------------------------------
 // EMPLOYEE / VENDOR
 // -------------------------------------------------------------------
-router.get("/getorder/:employeeId", getAllBookingsByEmployee);
-router.get("/vendor/:vendorId", getAllBookingsByVendor);
-router.get("/employee/getorderbyid/:id", getOrderById);
+router.get("/getorder/:employeeId", authGeneric, selfOr((req) => req.params.employeeId, 'orders.view', 'staff.overview'), getAllBookingsByEmployee);
+router.get("/vendor/:vendorId", authGeneric, selfOr((req) => req.params.vendorId, 'orders.view', 'vendors.manage'), getAllBookingsByVendor);
+router.get("/employee/getorderbyid/:id", authGeneric, canRead, getOrderById);
 
 // -------------------------------------------------------------------
 // PARTS & INVOICE
 // -------------------------------------------------------------------
-router.put('/bookings/:id/update-parts', updateItems);
-router.put('/bookings/:id/update-parts-price', updatePartsPrice);
+router.put('/bookings/:id/update-parts', authGeneric, canWork, updateItems);
+router.put('/bookings/:id/update-parts-price', authGeneric, canPriceParts, updatePartsPrice);
 router.put('/:id/update-order/generate-invoice', authAdmin, requirePermission('orders.manage', 'invoices.manage'), updateOrderandGenerateInvoice);
-router.get('/:id/invoice', getInvoice);
+router.get('/:id/invoice', authGeneric, canRead, getInvoice);
 
 // -------------------------------------------------------------------
 // CANCELLATION
@@ -183,7 +193,7 @@ router.put('/user-reschedule/:id', authUser, rescheduleOrderByUser);
 // -------------------------------------------------------------------
 // ROLE-BASED ORDER FETCH
 // -------------------------------------------------------------------
-router.get('/by-position', getOrdersByPosition);
+router.get('/by-position', authGeneric, selfOr((req) => req.query.employeeId, 'orders.view', 'staff.overview'), getOrdersByPosition);
 
 // -------------------------------------------------------------------
 // ANALYTICS

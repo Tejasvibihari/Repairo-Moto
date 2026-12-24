@@ -1,4 +1,5 @@
 
+import { photoUrl } from '../../utils/photo';
 import { useState } from 'react';
 import { Phone, Mail, MapPin, Star, Award, Truck, Wrench } from 'lucide-react';
 
@@ -23,15 +24,15 @@ export default function ProfileCard({ employee }) {
 
     // Different gradient styles based on position
     const cardStyle = employee.position === 'delivery'
-        ? 'bg-gradient-to-br from-blue-500 to-purple-600'
+        ? 'bg-gradient-to-br from-amber-500 to-amber-600'
         : 'bg-gradient-to-br from-amber-500 to-red-600';
 
     const detailStyle = employee.position === 'delivery'
-        ? 'bg-gradient-to-br from-blue-100 to-purple-200'
+        ? 'bg-gradient-to-br from-amber-100 to-amber-200'
         : 'bg-gradient-to-br from-amber-100 to-red-200';
 
     const buttonStyle = employee.position === 'delivery'
-        ? 'bg-purple-600 hover:bg-purple-700'
+        ? 'bg-amber-600 hover:bg-amber-700'
         : 'bg-red-600 hover:bg-red-700';
 
     return (
@@ -42,7 +43,7 @@ export default function ProfileCard({ employee }) {
                 <div className="flex flex-col items-center p-6 md:w-1/3">
                     <div className="relative">
                         <img
-                            src={`${import.meta.env.VITE_API_URL}${employee.profileImage}`}
+                            src={photoUrl(employee.profileImage)}
                             alt={`${employee.firstName} ${employee.lastName}`}
                             className="w-32 h-32 object-cover rounded-full border-4 border-white shadow-md"
                         />

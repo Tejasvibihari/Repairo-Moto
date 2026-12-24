@@ -14,6 +14,27 @@ const markLeadCompleted = (lead) => {
 const releaseLeadStatus = (lead) => {
     if (lead.status === 'completed' || lead.status === 'booked') lead.status = 'interested';
 };
+
+const MAX_MECHANICS = 10;
+/**
+ * The mechanics of a bill as { mechanics, mechanic }. New clients send `mechanics`; older app versions
+ * send one `mechanic`, which must not wipe the others when such an app only edits something else.
+ */
+const readMechanics = (body, current = []) => {
+    const clean = (m) => ({ id: m?.id || null, name: String(m?.name || '').trim(), phone: String(m?.phone || '').trim() });
+    const join = (list) => list.map((m) => m.name).join(', ');
+    let list;
+    if (Array.isArray(body.mechanics)) list = body.mechanics.map(clean);
+    else if (body.mechanic !== undefined) {
+        const one = clean(body.mechanic);
+        list = current.length > 1 && one.name === join(current) ? current.map(clean) : [one];
+    } else return {};
+    list = list.filter((m, i) => m.name && (!m.id || list.findIndex((x) => String(x.id) === String(m.id)) === i)).slice(0, MAX_MECHANICS);
+    return {
+        mechanics: list,
+        mechanic: list.length ? { id: list[0].id, name: join(list), phone: list[0].phone } : { id: null, name: '', phone: '' },
+    };
+};
 const UNLINKED = { linked: false, invoiceId: null, linkedAt: null };
 // GET /mechanics - the mechanics (employees with position "mechanic") that can be chosen
 // on an invoice. Only id, name and phone are returned.
@@ -231,6 +252,7 @@ export const createManualInvoice = async (req, res) => {
         // 4. Create invoice
         const invoice = new ManualInvoice({
             ...invoiceData,
+            ...readMechanics(invoiceData),
             channel: `staff_${clientOf(req)}`,
             createdBy: { id: req.user._id, name: req.user.leadBy },
         });
@@ -281,6 +303,8 @@ export const updateManualInvoice = async (req, res) => {
                 message: 'Invoice not found',
             });
         }
+
+        Object.assign(updates, readMechanics(req.body, invoice.mechanics));
 
         // ─────────────────────────────────────────────
         // 2. Prevent duplicate invoice number

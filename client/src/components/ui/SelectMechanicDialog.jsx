@@ -12,6 +12,8 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 import Heading from './Heading';
 import axiosClient from '../../service/axiosClient';
 import AlertSnackBar from './AlertSnackBar';
+import { errorMessage } from '../../utils/errorMessage';
+import { photoUrl } from '../../utils/photo';
 import { useState } from 'react';
 import CircularLoading from './CircularLoading';
 
@@ -72,7 +74,7 @@ export default function SelectMechanicDialog({
             }
         } catch (error) {
             console.error(error);
-            setSnackBarMessage(error.message);
+            setSnackBarMessage(errorMessage(error, 'The mechanics could not be saved.'));
             setSnackBarSeverity('error');
             setSnackBarOpen(true);
         } finally {
@@ -117,7 +119,7 @@ export default function SelectMechanicDialog({
                             label={
                                 <div className='flex gap-4 items-center my-4 border border-gray-300 p-2 rounded'>
                                     <img
-                                        src={`${import.meta.env.VITE_API_URL}${mechanic.profileImage}`}
+                                        src={photoUrl(mechanic.profileImage)}
                                         alt={`${mechanic.firstName} ${mechanic.lastName}`}
                                         style={{ width: '40px', height: '40px', borderRadius: '50%' }}
                                     />

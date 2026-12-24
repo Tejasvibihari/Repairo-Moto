@@ -9,7 +9,8 @@ import axiosClient from '../service/axiosClient';
 import AlertSnackBar from './ui/AlertSnackBar'; // Import the Snackbar component
 import CircularLoading from './ui/CircularLoading';
 import { setBrands } from '../app/slice/brandSlice';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
+import { errorMessage } from '../utils/errorMessage';
 import Heading from './ui/Heading';
 
 
@@ -17,7 +18,7 @@ export default function AddBikeModel() {
     const dispatch = useDispatch();
     const [loading, setLoading] = useState(false);
     const [model, setModel] = useState('');
-    const [brand, setBrand] = useState([]);
+    const brand = useSelector((state) => state.brand.brands);   // the same list as the page, so a new brand is here at once
     const [selectedBrand, setSelectedBrand] = useState(''); // State to store the selected brand
     const [snackBarOpen, setSnackBarOpen] = useState(false); // State to control Snackbar visibility
     const [snackBarMessage, setSnackBarMessage] = useState(''); // State to store Snackbar message
@@ -27,20 +28,18 @@ export default function AddBikeModel() {
         const fetchBrands = async () => {
             try {
                 const response = await axiosClient.get("/api/admin/brands/getbrands");
-                setBrand(response.data);
+                dispatch(setBrands(response.data));
             } catch (error) {
                 console.error("Error fetching brands:", error);
             }
         };
         fetchBrands();
-        console.log(brand);
-    }, [])
+    }, [dispatch])
     const addModel = async (e) => {
         e.preventDefault();
         try {
             setLoading(true);
             const response = await axiosClient.post("api/admin/brands/addmodel", { brandId: selectedBrand, modelName: model });
-            console.log(response.data.brands);
             dispatch(setBrands(response.data.brands)); // Update the brands in the Redux store
             setSnackBarMessage(response.data.message); // Set the message to display in the Snackbar
             setSnackBarSeverity('success'); // Set severity to success
@@ -48,8 +47,7 @@ export default function AddBikeModel() {
             setModel(''); // Clear the model input after submission
             setLoading(false);
         } catch (error) {
-            console.log(error);
-            setSnackBarMessage(error.message); // Set the message to display in the Snackbar
+            setSnackBarMessage(errorMessage(error, 'The model could not be added.'));
             setSnackBarSeverity('error'); // Set severity to success
             setSnackBarOpen(true);
             setLoading(false); // Stop loading state

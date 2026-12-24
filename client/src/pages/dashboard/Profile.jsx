@@ -2,13 +2,13 @@ import React from 'react';
 import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { LogOut, User, Mail, Calendar, ShieldCheck } from 'lucide-react';
+import { photoUrl } from '../../utils/photo';
 import { clearWebSession } from '../../utils/clearWebSession';
 
 export default function Profile() {
     const user = useSelector((state) => state.admin.admin.user);
     const navigate = useNavigate();
-    const profileImageUrl = `${import.meta.env.VITE_API_URL}/uploads/${user.profilePicture}`; // Adjust the path based on your backend setup
-    console.log(user)
+    const profileImageUrl = photoUrl(user.profilePicture);
     // Format date properly with a fallback
     const formatDate = (dateString) => {
         if (!dateString) return "N/A";
@@ -24,10 +24,10 @@ export default function Profile() {
     };
 
     return (
-        <div className="flex flex-col items-center justify-center p-6 bg-gradient-to-br from-purple-50 to-blue-50 min-h-screen">
-            <div className="bg-white shadow-xl rounded-xl overflow-hidden w-full max-w-md border border-purple-100">
+        <div className="flex flex-col items-center justify-center p-6 bg-gradient-to-br from-amber-50 to-amber-50 min-h-screen">
+            <div className="bg-white shadow-xl rounded-xl overflow-hidden w-full max-w-md border border-amber-100">
                 {/* Header with gradient background */}
-                <div className="bg-gradient-to-r from-purple-500 to-blue-500 p-6 text-white">
+                <div className="bg-gradient-to-r from-amber-500 to-amber-500 p-6 text-white">
                     <div className="flex flex-col items-center">
                         <div className="relative">
                             <div className="p-1 bg-white rounded-full">
@@ -46,48 +46,48 @@ export default function Profile() {
                             </div>
                         </div>
                         <h2 className="text-2xl font-bold mt-4 text-center">{`${user.firstName} ${user.lastName}`}</h2>
-                        <p className="text-purple-100">{user.email}</p>
-                        <span className="bg-white text-purple-700 text-xs font-medium px-3 py-1 rounded-full mt-3 capitalize shadow-sm">{user.role}</span>
+                        <p className="text-amber-100">{user.email}</p>
+                        <span className="bg-white text-amber-700 text-xs font-medium px-3 py-1 rounded-full mt-3 capitalize shadow-sm">{user.role}</span>
                     </div>
                 </div>
 
                 {/* Profile Details */}
                 <div className="p-6">
-                    <h3 className="text-lg font-semibold text-purple-700 flex items-center">
-                        <User size={18} className="mr-2 text-purple-500" />
+                    <h3 className="text-lg font-semibold text-amber-700 flex items-center">
+                        <User size={18} className="mr-2 text-amber-500" />
                         Profile Details
                     </h3>
 
                     <div className="mt-4 space-y-4">
-                        <div className="flex items-center p-3 bg-purple-50 rounded-lg">
-                            <User size={18} className="text-purple-500 mr-3" />
+                        <div className="flex items-center p-3 bg-amber-50 rounded-lg">
+                            <User size={18} className="text-amber-500 mr-3" />
                             <div className="flex-1">
-                                <p className="text-sm text-purple-400">Full Name</p>
-                                <p className="font-medium text-purple-900">{`${user.firstName} ${user.lastName}`}</p>
+                                <p className="text-sm text-amber-400">Full Name</p>
+                                <p className="font-medium text-amber-900">{`${user.firstName} ${user.lastName}`}</p>
                             </div>
                         </div>
 
-                        <div className="flex items-center p-3 bg-blue-50 rounded-lg">
-                            <Mail size={18} className="text-blue-500 mr-3" />
+                        <div className="flex items-center p-3 bg-amber-50 rounded-lg">
+                            <Mail size={18} className="text-amber-500 mr-3" />
                             <div className="flex-1">
-                                <p className="text-sm text-blue-400">Email</p>
-                                <p className="font-medium text-blue-900">{user.email}</p>
+                                <p className="text-sm text-amber-400">Email</p>
+                                <p className="font-medium text-amber-900">{user.email}</p>
                             </div>
                         </div>
 
-                        <div className="flex items-center p-3 bg-indigo-50 rounded-lg">
-                            <ShieldCheck size={18} className="text-indigo-500 mr-3" />
+                        <div className="flex items-center p-3 bg-amber-50 rounded-lg">
+                            <ShieldCheck size={18} className="text-amber-500 mr-3" />
                             <div className="flex-1">
-                                <p className="text-sm text-indigo-400">Role</p>
-                                <p className="font-medium text-indigo-900 capitalize">{user.role}</p>
+                                <p className="text-sm text-amber-400">Role</p>
+                                <p className="font-medium text-amber-900 capitalize">{user.role}</p>
                             </div>
                         </div>
 
-                        {/* <div className="flex items-center p-3 bg-purple-50 rounded-lg">
-                            <Calendar size={18} className="text-purple-500 mr-3" />
+                        {/* <div className="flex items-center p-3 bg-amber-50 rounded-lg">
+                            <Calendar size={18} className="text-amber-500 mr-3" />
                             <div className="flex-1">
-                                <p className="text-sm text-purple-400">Joined</p>
-                                <p className="font-medium text-purple-900">{formatDate(user.createdAt)}</p>
+                                <p className="text-sm text-amber-400">Joined</p>
+                                <p className="font-medium text-amber-900">{formatDate(user.createdAt)}</p>
                             </div>
                         </div> */}
                     </div>
@@ -97,7 +97,7 @@ export default function Profile() {
                 <div className="px-6 pb-6">
                     <button
                         onClick={handleLogout}
-                        className="flex items-center justify-center w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white font-medium py-3 px-4 rounded-lg transition duration-300 shadow-md"
+                        className="flex items-center justify-center w-full bg-gradient-to-r from-amber-600 to-amber-600 hover:from-amber-700 hover:to-amber-700 text-white font-medium py-3 px-4 rounded-lg transition duration-300 shadow-md"
                     >
                         <LogOut size={18} className="mr-2" />
                         Logout

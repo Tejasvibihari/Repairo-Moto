@@ -3,10 +3,9 @@ import { ShoppingBag, Clock, CheckCircle, TrendingUp, Package } from 'lucide-rea
 
 export default function OrderStatusCard({
     title = "Total Orders",
-    count = 258,
+    count = 0,
     icon = "bag",
-    color = "blue",
-    trend = "+14% from last month"
+    color = "blue"
 }) {
     // Define color schemes for different card types
     const colorSchemes = {
@@ -115,7 +114,6 @@ export default function OrderStatusCard({
                             <h3 className="text-lg font-medium">{title}</h3>
                             <div className="mt-2 flex items-baseline">
                                 <p className="text-3xl font-bold">{count}</p>
-                                {/* <span className="ml-2 text-sm font-medium opacity-80">{trend}</span> */}
                             </div>
                         </div>
                     </div>
