@@ -1,0 +1,1 @@
+import { createRequire } from 'module'; const mongoose = createRequire(new URL('../../server/index.js', import.meta.url))('mongoose'); await mongoose.connect('mongodb://127.0.0.1:27017/repairomoto_e2e'); console.log((await mongoose.connection.collection('serviceareas').updateMany({}, { $set: { radius: +process.argv[2] } })).modifiedCount); await mongoose.disconnect();

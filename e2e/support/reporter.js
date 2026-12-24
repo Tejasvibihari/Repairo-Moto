@@ -1,0 +1,3 @@
+// One line per test, plus the reason when it fails.
+export default class { constructor() { this.n = {}; } onTestEnd(t, r) { const ok = r.status === t.expectedStatus; this.n[ok ? 'pass' : 'fail'] = (this.n[ok ? 'pass' : 'fail'] || 0) + 1; const clean = (x) => (x || '').replace(/\x1b\[\d+m/g, '').split('\n').map((l) => l.trim()).filter((l) => l && !/^(Call log|at |- |Timeout|\d+ ×)/.test(l)).slice(0, 5).join(' ~ ').slice(0, 330);
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${t.title}${ok ? '' : '\n       ' + r.errors.map((e) => clean(e.message)).join('\n       ')}`); } onEnd() { console.log(JSON.stringify(this.n)); } }

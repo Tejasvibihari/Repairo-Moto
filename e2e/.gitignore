@@ -1,0 +1,14 @@
+
+# Security details of the live site: keep out of git until fixed
+BUG-REPORT.md
+
+MOBILE-PROGRESS.md
+MOBILE-BUG-REPORT.md
+support/probe*.mjs
+
+# Test output
+.run/
+.run-server.txt
+test-results/
+node_modules/
+mobile/

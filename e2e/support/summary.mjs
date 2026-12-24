@@ -1,0 +1,2 @@
+import fs from 'fs'; const by = {}; for (const f of fs.readdirSync('.run/crawl')) { const d = JSON.parse(fs.readFileSync('.run/crawl/' + f)); for (const b of d.bad) (by[b] ??= []).push(d.role + ' ' + d.path.replace(/[0-9a-f]{24}/, ':id')); }
+console.log('pages', fs.readdirSync('.run/crawl').length); for (const [b, p] of Object.entries(by).sort((a, c) => c[1].length - a[1].length)) console.log(`(${p.length}) ${b}\n      ${p.slice(0, 5).join(', ')}`);

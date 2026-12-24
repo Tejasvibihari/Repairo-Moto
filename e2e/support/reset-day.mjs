@@ -1,0 +1,2 @@
+// Removes today's attendance and trips from the TEST database so a mechanic can start the day again.
+import { createRequire } from 'module'; const mongoose = createRequire(new URL('../../server/index.js', import.meta.url))('mongoose'); await mongoose.connect('mongodb://127.0.0.1:27017/repairomoto_e2e'); const db = mongoose.connection.db; for (const c of await db.listCollections().toArray()) if (/attendance|trip/i.test(c.name) && !/setting/i.test(c.name)) console.log(c.name, (await db.collection(c.name).deleteMany({})).deletedCount); await mongoose.disconnect();
