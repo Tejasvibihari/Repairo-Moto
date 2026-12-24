@@ -131,7 +131,10 @@ jobs:
           dir=$(ssh server mktemp -d /tmp/repairo-deploy.XXXXXX)
           scp -q release.tar.gz .github/deploy.sh "server:$dir/"
           ssh server "bash $dir/deploy.sh $dir/release.tar.gz $GITHUB_SHA; code=\$?; rm -rf $dir; exit \$code"
+      # The server has already checked itself. Cloudflare may refuse GitHub's requests, so this only warns.
       - name: Check the public addresses
         run: |
-          curl -fsS --retry 5 --retry-all-errors -m 15 https://api.repairomoto.in/api/health
-          curl -fsS --retry 5 --retry-all-errors -m 15 -o /dev/null https://repairomoto.in/
+          for url in https://api.repairomoto.in/api/health https://www.repairomoto.in/; do
+            curl -fsS --retry 3 --retry-all-errors -m 15 -o /dev/null "$url" && echo "$url answers" \
+              || echo "::warning::$url did not answer GitHub. Open it in a browser to check."
+          done

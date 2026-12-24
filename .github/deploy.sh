@@ -19,6 +19,7 @@ COMMIT=$2
 PM2_NAME=${PM2_NAME:-repairo-moto}
 SITE_DIR=${SITE_DIR:-/var/www/repairomoto.in}
 SITE_URL=${SITE_URL:-https://repairomoto.in/}
+SITE_IP=${SITE_IP:-127.0.0.1}
 HEALTH_TRIES=${HEALTH_TRIES:-30}
 
 say() { echo "==> $*"; }
@@ -68,9 +69,9 @@ if [ "$(cat "$API_DIR/node_modules/.deployed-lock" 2>/dev/null)" != "$LOCK" ]; t
     NEW_MODULES=yes
 fi
 
-answers() { # url, text the page must contain
+answers() { # url, text the page must contain, extra curl options
     local page
-    page=$(curl -fsSL --max-time 10 "$1" 2>/dev/null) && [[ "$page" == *"$2"* ]]
+    page=$(curl -fsSL --max-time 10 "${@:3}" "$1" 2>/dev/null) && [[ "$page" == *"$2"* ]]
 }
 wait_for() {
     for ((i = 1; i <= HEALTH_TRIES; i++)); do
@@ -119,10 +120,14 @@ say "API is live"
 
 # --- website (.well-known may be used for HTTPS certificate renewal)
 say "Updating the website"
+# Ask this server's own nginx: Cloudflare, in front of the domain, answers scripts with 403.
+# (-k because the certificate here may be one that only Cloudflare trusts.)
+SITE_HOST=$(echo "$SITE_URL" | sed -E 's#^https?://([^/:]+).*#\1#')
+DIRECT=(-k --resolve "$SITE_HOST:443:$SITE_IP" --resolve "$SITE_HOST:80:$SITE_IP")
 mkdir -p "$KEEP/site"
 rsync -a --delete "$SITE_DIR/" "$KEEP/site/"
 MAIN_FILE=$(grep -oE 'assets/index-[A-Za-z0-9_-]+\.js' "$WORK/client/index.html" | head -1)
-if ! rsync -a --delay-updates --delete-after --exclude=/.well-known/ "$WORK/client/" "$SITE_DIR/" || ! wait_for "$SITE_URL" "$MAIN_FILE"; then
+if ! rsync -a --delay-updates --delete-after --exclude=/.well-known/ "$WORK/client/" "$SITE_DIR/" || ! wait_for "$SITE_URL" "$MAIN_FILE" "${DIRECT[@]}"; then
     rsync -a --delete "$KEEP/site/" "$SITE_DIR/"
     die "$SITE_URL did not show the new version, so the previous website is back. The new API stays live."
 fi
