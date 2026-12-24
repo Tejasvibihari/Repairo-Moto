@@ -4,7 +4,7 @@ import {
     verifyPaymentAndGenerateInvoice,
     getInvoiceByOrder,
 } from '../Controllers/paymentController.js';
-import authUser from '../Middleware/authUser.js';
+import authUser, { authUserAllowSuspended } from '../Middleware/authUser.js';
 
 const router = express.Router();
 
@@ -32,7 +32,7 @@ router.post('/:id/create-razorpay-order', authUser, createRazorpayOrder);
  * @body    { razorpay_order_id, razorpay_payment_id, razorpay_signature }
  * @returns { success, message, orderId, paymentStatus, invoiceNumber, invoiceId }
  */
-router.post('/:id/verify-payment', authUser, verifyPaymentAndGenerateInvoice);
+router.post('/:id/verify-payment', authUserAllowSuspended, verifyPaymentAndGenerateInvoice);
 
 /**
  * @route   GET /api/orders/:id/invoice

@@ -16,6 +16,8 @@ router.post("/auth/user-sign-in", userSignIn);
 router.post("/auth/phone/send-otp", sendPhoneOtp);
 router.post("/auth/phone/verify-otp", verifyPhoneOtp);
 router.post("/auth/phone/firebase", verifyFirebasePhone);
+// The app asks this on launch / foreground so a suspended customer is logged out right away.
+router.get("/session", authUser, (req, res) => res.json({ success: true }));
 router.get("/getalluser", getAllUser);
 
 // Account deletion / deactivation endpoints (public flow where user verifies with email+password)

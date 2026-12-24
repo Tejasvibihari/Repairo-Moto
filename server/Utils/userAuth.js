@@ -5,6 +5,23 @@ import jwt from "jsonwebtoken";
 export const signUserToken = (user) =>
     jwt.sign({ id: user._id, email: user.email }, process.env.USER_JWT_SECRET, { expiresIn: "7d" });
 
+export const isSuspended = (user) => user?.status === "suspended";
+
+/** Only an account the customer deactivated themselves can be switched back on by them. */
+export const canSelfReactivate = (user) => isSuspended(user) && user.suspendedBy === "user";
+
+/** Response body for a suspended account. The apps look at `code`. */
+export const suspendedBody = (user) => canSelfReactivate(user)
+    ? {
+        code: "ACCOUNT_SUSPENDED",
+        message: "Account is suspended. Please reactivate your account via the website.",
+        reactivationUrl: "/account-delete",
+    }
+    : {
+        code: "ACCOUNT_SUSPENDED",
+        message: "Your account has been suspended by Repairo Moto. Please contact support.",
+    };
+
 export const userAuthPayload = (user) => ({
     _id: user._id,
     firstName: user.firstName,

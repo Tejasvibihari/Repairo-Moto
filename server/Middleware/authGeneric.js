@@ -3,6 +3,7 @@ import User from '../Models/userModel.js';
 import Employee from '../Models/employeeModel.js';
 import Admin from '../Models/adminModel.js';
 import Vendor from '../Models/vendorModel.js';
+import { isSuspended, suspendedBody } from '../Utils/userAuth.js';
 
 /**
  * Generic authentication middleware that works for ANY role
@@ -41,6 +42,7 @@ const authGeneric = async (req, res, next) => {
         // Try User model
         const user = await User.findById(decoded.id).select('-password');
         if (user) {
+            if (isSuspended(user)) return res.status(401).json(suspendedBody(user));
             req.user = {
                 _id: user._id,
                 role: 'user',

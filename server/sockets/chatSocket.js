@@ -4,6 +4,7 @@ import User from "../Models/userModel.js";
 import Admin from "../Models/adminModel.js";
 import Employee from "../Models/employeeModel.js";
 import jwt from "jsonwebtoken";
+import { isSuspended } from "../Utils/userAuth.js";
 import { handleChatPushNotification } from "../services/chatNotification.js";
 
 // Helper: authenticate socket connection using JWT.
@@ -23,7 +24,7 @@ const authenticateSocket = async (token) => {
         const userDecoded = verifyWith(token, process.env.USER_JWT_SECRET);
         if (userDecoded?.id) {
             const user = await User.findById(userDecoded.id).select("-password");
-            if (user) return { id: user._id, type: "user", model: user };
+            if (user) return isSuspended(user) ? null : { id: user._id, type: "user", model: user };
         }
 
         for (const secret of [process.env.ADMIN_JWT_SECRET, process.env.EMPLOYEE_JWT_SECRET]) {
@@ -37,6 +38,14 @@ const authenticateSocket = async (token) => {
         return null;
     } catch (error) {
         return null;
+    }
+};
+
+/** Drop the open chat connections of a customer who was just suspended. */
+export const disconnectUserChat = (io, userId) => {
+    if (!io) return;
+    for (const socket of io.of("/chat").sockets.values()) {
+        if (socket.user?.type === "user" && String(socket.user.id) === String(userId)) socket.disconnect(true);
     }
 };
 

@@ -19,6 +19,11 @@ export default function AccountDeletion() {
         setLoading(true);
         try {
             const res = await axiosClient.post('/api/user/account/find', { email });
+            if (res.data.user?.needsSupport) {
+                setMessage('This account has been suspended by Repairo Moto. Please contact support.');
+                setMessageType('error');
+                return;
+            }
             setUser(res.data.user);
             setAction(res.data.user?.status === 'suspended' ? 'reactivate' : 'deactivate');
         } catch (err) {

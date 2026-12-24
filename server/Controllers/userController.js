@@ -14,7 +14,8 @@ import { fileURLToPath } from "url";
 import mongoose from "mongoose";
 import { sendWelcomeEmail } from '../Utils/mailer.js';
 import { looksLikePhone, phoneMatchQuery } from "../Utils/phone.js";
-import { signUserToken, userAuthPayload } from "../Utils/userAuth.js";
+import { canSelfReactivate, isSuspended, signUserToken, suspendedBody, userAuthPayload } from "../Utils/userAuth.js";
+import { disconnectUserChat } from "../sockets/chatSocket.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -156,10 +157,7 @@ export const userSignIn = async (req, res) => {
             return res.status(401).json({ message: "Invalid credentials" });
         }
 
-        // Block suspended users and provide reactivation hint
-        if (user.status === 'suspended') {
-            return res.status(403).json({ message: 'Account is suspended. Please reactivate your account via the website.', reactivationUrl: '/account-delete' });
-        }
+        if (isSuspended(user)) return res.status(403).json(suspendedBody(user));
 
         res.status(200).json({
             message: "Sign-in successful",
@@ -538,16 +536,19 @@ export const updateWithdrawalStatus = async (req, res) => {
 export const updateUserStatus = async (req, res) => {
     const { status } = req.body;
     const { userId } = req.params;
-    console.log(status, userId, "New Status and User ID for update");
     try {
+        if (!['pending', 'approved', 'suspended'].includes(status)) {
+            return res.status(400).json({ message: "Invalid status" });
+        }
         const user = await User.findById(userId);
-        console.log(user, "User found for status update");
         if (!user) {
             return res.status(404).json({ message: "User not found" });
         }
 
         user.status = status;
+        user.suspendedBy = status === 'suspended' ? 'admin' : null;
         await user.save();
+        if (isSuspended(user)) disconnectUserChat(req.app.get("io"), user._id);
         res.status(200).json({
             message: "User status updated successfully",
         });
@@ -712,10 +713,14 @@ export const findUserByEmail = async (req, res) => {
             return res.status(400).json({ message: 'Email is required and must be a string' });
         }
 
-        const user = await User.findOne({ email }).select('_id firstName lastName email status');
+        const user = await User.findOne({ email }).select('_id firstName lastName email status suspendedBy');
         if (!user) return res.status(404).json({ message: 'User not found' });
 
-        res.status(200).json({ message: 'User found', user });
+        const { suspendedBy, ...found } = user.toObject();
+        res.status(200).json({
+            message: 'User found',
+            user: { ...found, needsSupport: isSuspended(user) && !canSelfReactivate(user) },
+        });
     } catch (error) {
         console.error('Error in findUserByEmail:', error);
         res.status(500).json({ message: 'Internal server error', error: error.message });
@@ -741,9 +746,16 @@ export const accountAction = async (req, res) => {
         const isPasswordValid = await bcrypt.compare(password, user.password);
         if (!isPasswordValid) return res.status(401).json({ message: 'Invalid password' });
 
+        // Suspended by an admin: no way around it by reactivating, or by deleting and signing up again.
+        if (isSuspended(user) && !canSelfReactivate(user)) {
+            return res.status(403).json(suspendedBody(user));
+        }
+
         if (action === 'deactivate') {
             user.status = 'suspended';
+            user.suspendedBy = 'user';
             await user.save();
+            disconnectUserChat(req.app.get("io"), user._id);
             return res.status(200).json({ message: 'Account deactivated (suspended)' });
         }
 
@@ -766,6 +778,7 @@ export const accountAction = async (req, res) => {
                 return res.status(400).json({ message: 'Account is not suspended' });
             }
             user.status = 'approved';
+            user.suspendedBy = null;
             await user.save();
             return res.status(200).json({ message: 'Account reactivated successfully' });
         }

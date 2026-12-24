@@ -112,6 +112,9 @@ const userSchema = new mongoose.Schema({
         enum: ['pending', 'approved', 'suspended'],
         default: 'approved'
     },
+    // Who suspended the account. Only 'user' (deactivated by the customer) may be reactivated by the
+    // customer; 'admin' or empty (suspended before this field existed) needs an admin.
+    suspendedBy: { type: String, enum: ['admin', 'user', null], default: null },
 
     // 💰 Referral amounts
     pendingReferralAmount: {

@@ -12,7 +12,7 @@ import { generateReferralCode } from "../Utils/generateReferralCode.js";
 import { localNumber, phoneMatchQuery, toWhatsAppNumber } from "../Utils/phone.js";
 import { isWhatsAppConfigured, sendWhatsAppOtp } from "../services/whatsappService.js";
 import { verifyFirebasePhoneToken } from "../Utils/firebaseVerify.js";
-import { signUserToken, userAuthPayload } from "../Utils/userAuth.js";
+import { isSuspended, signUserToken, suspendedBody, userAuthPayload } from "../Utils/userAuth.js";
 import { issueOtp, verifyOtp, ipLimited, issueFailureResponse } from "../services/otpService.js";
 
 const PURPOSE = "user";
@@ -50,12 +50,7 @@ async function loginOrCreateByPhone(local, method, res) {
         ({ user, created: isNewUser } = await createPhoneUser(local, method));
     }
 
-    if (user.status === "suspended") {
-        return res.status(403).json({
-            message: "Account is suspended. Please reactivate your account via the website.",
-            reactivationUrl: "/account-delete",
-        });
-    }
+    if (isSuspended(user)) return res.status(403).json(suspendedBody(user));
 
     if (!user.phoneVerified) {
         await User.updateOne({ _id: user._id }, { $set: { phoneVerified: true, phoneVerifiedAt: new Date() } });
