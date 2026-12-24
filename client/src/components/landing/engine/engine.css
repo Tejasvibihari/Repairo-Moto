@@ -1,0 +1,255 @@
+/* The nav bar is sticky, so the stage sits just under it */
+.ej {
+    --nav: 64px;
+    --gold: #e2a731;
+    --glow: 42% 56% at 68% 46%;
+    position: relative;
+    height: 950vh;
+    /* The site's own hero pattern: diagonal bands on brand charcoal, warmed with gold */
+    --wall:
+        radial-gradient(var(--glow), rgb(226 167 49 / .2), rgb(226 167 49 / .05) 55%, transparent),
+        linear-gradient(135deg, transparent 50%, rgb(226 167 49 / .07) 50% 77%, transparent 77%),
+        linear-gradient(135deg, transparent 24%, rgb(159 159 159 / .08) 24% 63%, transparent 63%),
+        linear-gradient(0deg, transparent 49%, rgb(159 159 159 / .06) 49% 75%, transparent 75%),
+        linear-gradient(#292929, #292929);
+    background: #292929;
+    color: #fff;
+}
+
+.ej-stage {
+    position: sticky;
+    top: var(--nav);
+    height: calc(100vh - var(--nav));
+    height: calc(100svh - var(--nav));
+    overflow: hidden;
+    background: var(--wall);
+}
+
+.ej-canvas { position: absolute; inset: 0; touch-action: pan-y; }
+.ej-canvas.is-free { cursor: grab; }
+.ej-canvas.is-free:active { cursor: grabbing; }
+
+.ej-canvas canvas { opacity: 0; }
+.ej-canvas.is-ready canvas { opacity: 1; }
+
+.ej-poster {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: 100% 50%;
+    transition: opacity .3s;
+}
+.ej-poster.is-done { opacity: 0; }
+
+/* Title pinned to a part of the engine */
+.ej-label { position: absolute; top: 0; left: 0; opacity: 0; pointer-events: none; transition: opacity .25s; }
+.ej-label::before {
+    content: '';
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    margin: -6px;
+    border-radius: 50%;
+    background: var(--gold);
+    border: 2px solid #292929;
+}
+.ej-label::after {
+    content: '';
+    position: absolute;
+    left: 6px;
+    bottom: 5px;
+    width: 58px;
+    height: 1.5px;
+    background: var(--gold);
+    transform-origin: 0 100%;
+    transform: rotate(-38deg);
+}
+.ej-label[data-flip]::after { left: auto; right: 6px; transform-origin: 100% 100%; transform: rotate(38deg); }
+.ej-label[data-flip] span { left: auto; right: 52px; }
+.ej-label span {
+    position: absolute;
+    left: 52px;
+    bottom: 32px;
+    padding: 6px 12px;
+    background: var(--gold);
+    color: #292929;
+    font-weight: 700;
+    font-size: 16px;
+    white-space: nowrap;
+    border-radius: 4px;
+}
+
+/* The same wall again, laid over the picture's edge so words stay readable up close */
+.ej-scrim {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: var(--wall);
+    mask-image: linear-gradient(90deg, #000 24%, rgb(0 0 0 / .85) 38%, transparent 56%);
+}
+
+.ej-panel {
+    position: absolute;
+    left: max(6vw, 24px);
+    top: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    width: min(38vw, 500px);
+    pointer-events: none;
+}
+.ej-panel :is(a, button) { pointer-events: auto; }
+.ej-panel h1, .ej-panel h2 { font-weight: 700; letter-spacing: -.025em; line-height: 1.08; text-wrap: balance; color: var(--gold); }
+.ej-panel h1 { font-size: clamp(34px, 4.5vw, 66px); }
+.ej-panel h2 { font-size: clamp(28px, 3.7vw, 54px); }
+.ej-panel > p { margin-top: 18px; font-size: clamp(16px, 1.25vw, 19px); line-height: 1.55; color: #d1d5db; max-width: 44ch; text-wrap: pretty; }
+
+.ej-play {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    margin-top: 26px;
+    padding: 0 22px;
+    border-radius: 8px;
+    background: var(--gold);
+    color: #292929;
+    font-weight: 700;
+    transition: background .2s;
+}
+.ej-play:hover { background: #fff; }
+.ej-play svg { width: 34px; height: 34px; padding: 6px; border-radius: 6px; background: #fff; }
+.ej-panel .ej-rating { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 15px; }
+.ej-rating span { display: inline-flex; gap: 2px; color: var(--gold); }
+.ej-panel .ej-cue { display: flex; align-items: center; gap: 8px; margin-top: 40px; font-size: 15px; font-weight: 600; color: var(--gold); }
+
+.ej-notes { margin-top: 24px; display: grid; gap: 14px; font-size: 16px; line-height: 1.5; }
+.ej-notes dt { font-weight: 700; color: var(--gold); }
+.ej-notes dd { color: #e5e7eb; }
+.ej-notes > div { padding-left: 16px; border-left: 3px solid var(--gold); }
+
+.ej-cycle { width: 100%; margin-top: 24px; display: grid; gap: 2px; }
+.ej-cycle li { display: flex; gap: 14px; padding: 10px 14px; border-radius: 6px; color: #b4b8be; }
+.ej-cycle strong { width: 7.2em; flex: none; }
+.ej-cycle li[data-on] { background: var(--gold); color: #292929; }
+
+.ej-parts, .ej-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.ej-parts button, .ej-tools button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: 6px;
+    background: #4a4a4a;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .2s;
+}
+.ej-parts button:hover, .ej-tools button:hover { background: #636363; }
+.ej-parts button[aria-pressed='true'] { background: var(--gold); color: #292929; }
+.ej-tools button { background: transparent; color: var(--gold); box-shadow: inset 0 0 0 1.5px var(--gold); }
+.ej-does { margin-top: 20px; line-height: 1.5; color: #d1d5db; }
+.ej-does strong { color: var(--gold); }
+.ej-explore .ej-notes { margin-top: 12px; min-height: 9.5em; align-content: start; }
+
+.ej-skip {
+    position: absolute;
+    right: 88px;
+    bottom: 26px;
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #d1d5db;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    cursor: pointer;
+}
+.ej-skip:hover { color: #fff; }
+.ej :is(a, button):focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+
+@media (min-width: 768px) {
+    .ej { --nav: 72px; }
+}
+
+/* Phones: engine above, words below */
+@media (max-width: 767px) {
+    .ej { --glow: 80% 34% at 50% 27%; height: 850vh; }
+    .ej-scrim { mask-image: linear-gradient(0deg, #000 40%, rgb(0 0 0 / .85) 50%, transparent 62%); }
+    .ej-panel { left: 20px; right: 20px; width: auto; bottom: 64px; justify-content: flex-end; }
+    .ej-panel > p { margin-top: 10px; }
+    .ej-play { margin-top: 16px; }
+    .ej-panel .ej-cue { margin-top: 14px; }
+    .ej-notes { margin-top: 14px; gap: 8px; font-size: 15px; line-height: 1.4; }
+    .ej-cycle { margin-top: 12px; font-size: 14px; }
+    .ej-cycle li { padding: 6px 10px; }
+    .ej-parts { flex-wrap: nowrap; overflow-x: auto; max-width: 100vw; margin: 12px -20px 0; padding: 4px 20px; scrollbar-width: none; pointer-events: auto; }
+    .ej-parts button { flex: none; }
+    .ej-does { margin-top: 10px; font-size: 15px; line-height: 1.4; }
+    .ej-explore .ej-notes { margin-top: 8px; min-height: 8.6em; }
+    .ej-tools { margin-top: 10px; }
+    .ej-explore .ej-hint { font-size: 15px; margin-top: 6px; }
+    .ej-skip { left: 8px; right: auto; bottom: 10px; }
+    .ej-label span { font-size: 14px; padding: 4px 9px; }
+}
+
+/* Short phones: keep the words clear of the picture */
+@media (max-width: 767px) and (max-height: 740px) {
+    .ej-panel h1 { font-size: 29px; }
+    .ej-panel h2 { font-size: 25px; }
+    .ej-panel > p { font-size: 15px; line-height: 1.4; }
+    .ej-panel .ej-cue { margin-top: 8px; }
+    .ej-explore .ej-does { display: none; }
+    .ej-explore .ej-notes { min-height: 8.2em; }
+    .ej-hero { padding-top: 40px; }
+    .ej-hero::before { content: ''; position: absolute; z-index: -1; inset: 45% -20px -64px; background: linear-gradient(0deg, #292929 75%, transparent); }
+}
+
+/* Short windows, such as small laptops */
+@media (min-width: 768px) and (max-height: 700px) {
+    .ej-panel h1 { font-size: clamp(30px, 3.6vw, 46px); }
+    .ej-panel h2 { font-size: clamp(26px, 2.9vw, 38px); }
+    .ej-panel > p { margin-top: 10px; font-size: 16px; }
+    .ej-parts, .ej-tools, .ej-does { margin-top: 12px; }
+    .ej-explore .ej-notes { min-height: 7em; gap: 6px; font-size: 15px; }
+    .ej-panel .ej-cue { margin-top: 18px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ej *, .ej *::before { transition: none !important; }
+}
+
+/* ---------- service planner ---------- */
+.sp { background: #fff; color: #292929; padding: clamp(56px, 8vw, 112px) max(6vw, 20px); }
+.sp:focus { outline: none; }
+.sp-in { max-width: 1240px; margin: auto; display: grid; gap: 40px clamp(32px, 6vw, 96px); grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+.sp h2 { font-size: clamp(28px, 3.7vw, 50px); font-weight: 700; letter-spacing: -.025em; line-height: 1.12; text-wrap: balance; color: #111827; }
+.sp-lead { margin-top: 16px; font-size: 18px; line-height: 1.55; color: #4b5563; }
+.sp-km { display: block; margin-top: 32px; font-weight: 600; }
+.sp-km output { display: block; font-size: clamp(44px, 5.4vw, 72px); font-weight: 700; letter-spacing: -.03em; line-height: 1.15; font-variant-numeric: tabular-nums; color: #e2a731; }
+.sp input { width: 100%; height: 44px; accent-color: #b87d0c; cursor: pointer; }
+.sp input:focus-visible { outline: 3px solid #b87d0c; }
+.sp-ends { display: flex; justify-content: space-between; font-size: 14px; color: #6b7280; }
+.sp h3 { font-size: 20px; font-weight: 700; }
+.sp-list { margin-top: 12px; min-height: 24em; }
+.sp-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 20px; padding: 14px 0; border-top: 1px solid #e5e7eb; font-size: 17px; }
+.sp-list strong { font-weight: 700; }
+.sp-list span { color: #4b5563; }
+.sp-list .is-swap span { color: #8a5a00; font-weight: 700; }
+.sp-oil { grid-column: 1 / -1; background: #292929; color: #fff; border-radius: 10px; padding: clamp(24px, 3.5vw, 44px); }
+.sp-oil h3 { color: #e2a731; font-size: clamp(22px, 2.2vw, 30px); }
+.sp-oil ol { margin-top: 20px; display: grid; gap: 20px 32px; grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: decimal; padding-left: 1.2em; }
+.sp-oil li { line-height: 1.5; color: #d1d5db; padding-left: 4px; }
+.sp-oil li::marker { color: #e2a731; font-weight: 700; }
+.sp-src { grid-column: 1 / -1; font-size: 14px; line-height: 1.6; color: #6b7280; max-width: 90ch; }
+.sp-src a { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 820px) {
+    .sp-in, .sp-oil ol { grid-template-columns: minmax(0, 1fr); }
+}
