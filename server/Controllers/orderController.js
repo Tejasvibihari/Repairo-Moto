@@ -1,4 +1,5 @@
 import { processReferralCredit } from '../Utils/referral.js';
+import { can } from '../services/roleService.js';
 import Order from "../Models/orderModel.js";
 import Employee from "../Models/employeeModel.js";
 import Vendor from '../Models/vendorModel.js';
@@ -759,7 +760,7 @@ export const updateDelivery = async (req, res) => {
             recipients: deliveryRecipients,
             orderId: order._id,
             data: { orderId: order._id.toString(), screenOrderId: order.orderId },
-            triggeredBy: { userId: req.user?._id || deliveryPerson._id, userModel: 'Employee' },
+            triggeredBy: { userId: req.user._id, userModel: req.user.model },
         });
 
         res.status(200).json({ message: "Delivery person assigned successfully.", data: order });
@@ -2041,8 +2042,7 @@ export const cancelOrder = async (req, res) => {
                 return res.status(400).json({ message: 'Your mechanic is already on the way. Please contact support if you need to cancel.' });
             }
         } else if (actor.role === 'employee') {
-            const allowed = ['manager', 'operational manager', 'telecaller'];
-            if (!allowed.includes(req.user?.position)) {
+            if (!can(req.user, 'orders.reschedule')) {
                 return res.status(403).json({ message: 'You are not allowed to cancel orders' });
             }
         } else if (actor.role !== 'admin') {

@@ -10,7 +10,7 @@ import {
 } from "../Controllers/leadController.js";
 
 import authAdmin from "../Middleware/authAdmin.js";
-import requireAdminOrManager from "../Middleware/requireAdminOrManager.js";
+import { requirePermission } from '../Middleware/requirePermission.js';
 
 const router = express.Router();
 
@@ -18,6 +18,7 @@ const router = express.Router();
 router.post(
     "/new",
     authAdmin,
+    requirePermission('leads.own', 'leads.all'),
     createLead
 );
 
@@ -26,7 +27,7 @@ router.post(
 router.get(
     "/overview",
     authAdmin,
-    requireAdminOrManager,
+    requirePermission('leads.all'),
     getLeadOverview
 );
 
@@ -34,6 +35,7 @@ router.get(
 router.get(
     "/",
     authAdmin,
+    requirePermission('leads.own', 'leads.all'),
     getAllLeads
 );
 
@@ -41,6 +43,7 @@ router.get(
 router.get(
     "/:id",
     authAdmin,
+    requirePermission('leads.own', 'leads.all'),
     getLead
 );
 
@@ -48,6 +51,7 @@ router.get(
 router.put(
     "/:id",
     authAdmin,
+    requirePermission('leads.own', 'leads.all'),
     updateLead
 );
 
@@ -55,6 +59,7 @@ router.put(
 router.delete(
     "/:id",
     authAdmin,
+    requirePermission('leads.own', 'leads.all'),
     deleteLead
 );
 

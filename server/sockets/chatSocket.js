@@ -4,6 +4,7 @@ import User from "../Models/userModel.js";
 import Admin from "../Models/adminModel.js";
 import Employee from "../Models/employeeModel.js";
 import jwt from "jsonwebtoken";
+import { accessFor } from "../services/roleService.js";
 import { isSuspended } from "../Utils/userAuth.js";
 import { handleChatPushNotification } from "../services/chatNotification.js";
 
@@ -33,6 +34,8 @@ const authenticateSocket = async (token) => {
             const admin = await Admin.findById(decoded.id).select("-password");
             if (admin) return { id: admin._id, type: "admin", model: admin };
             const employee = await Employee.findById(decoded.id).select("-password");
+            // Staff sockets can open any conversation, so the role must include chat support.
+            if (employee && !(await accessFor(employee)).permissions.includes("chat.reply")) return null;
             if (employee) return { id: employee._id, type: "employee", model: employee };
         }
         return null;

@@ -94,6 +94,8 @@ import { AdminShopStatus, AdminWhatsappAlerts, AdminAttendanceAlerts, AdminCoupo
 import AdminNotificationsHistory from './pages/dashboard/AdminNotificationsHistory';
 import AdminCouponsManager from './pages/dashboard/AdminCouponsManager';
 import ChatNotifier from './components/ChatNotifier';
+import MyJobs from './pages/employee/MyJobs';
+import RolesPermissions from './pages/dashboard/RolesPermissions';
 
 
 export default function App() {
@@ -323,6 +325,16 @@ export default function App() {
           <Route path='/employee/manager-referrals' element={<EmployeePrivateRoute><EmployeeSidebar><EmployeeReferral /></EmployeeSidebar></EmployeePrivateRoute>} />
           <Route path='/employee/manager-settings' element={<EmployeePrivateRoute><EmployeeSidebar><EmpolyeeProfile /></EmployeeSidebar></EmployeePrivateRoute>} />
 
+          {/* Pages staff reach through their role (config/staffMenu.js decides who may open what) */}
+          <Route path='/employee/my-jobs' element={<EmployeePrivateRoute><EmployeeSidebar><MyJobs /></EmployeeSidebar></EmployeePrivateRoute>} />
+          <Route path='/employee/referral-wallets' element={<EmployeePrivateRoute><EmployeeSidebar><Referral /></EmployeeSidebar></EmployeePrivateRoute>} />
+          <Route path='/employee/referral-wallets/:userId' element={<EmployeePrivateRoute><EmployeeSidebar><DetailReferral /></EmployeeSidebar></EmployeePrivateRoute>} />
+          <Route path='/employee/service-area' element={<EmployeePrivateRoute><EmployeeSidebar><ManageServiceArea /></EmployeeSidebar></EmployeePrivateRoute>} />
+          <Route path='/employee/staff-attendance' element={<EmployeePrivateRoute><EmployeeSidebar><AdminAttendance /></EmployeeSidebar></EmployeePrivateRoute>} />
+          <Route path='/employee/careers' element={<EmployeePrivateRoute><EmployeeSidebar><ManageCareers /></EmployeeSidebar></EmployeePrivateRoute>} />
+          <Route path='/employee/app-version' element={<EmployeePrivateRoute><EmployeeSidebar><AppVersion /></EmployeeSidebar></EmployeePrivateRoute>} />
+          <Route path='/employee/generate-invoice/:id' element={<EmployeePrivateRoute><EmployeeSidebar><GenerateInvoiceForm /></EmployeeSidebar></EmployeePrivateRoute>} />
+
           {/* Vendor Page and Routes  */}
           <Route path="/vendor/sign-in" element={<VendorSignIn />} />
           {/* Protected Route With Vendor Navbar  */}
@@ -507,6 +519,7 @@ export default function App() {
           <Route path='/leads' element={<PrivateRoute><Sidebar><AdminLeads /></Sidebar></PrivateRoute>} />
           <Route path='/coupons' element={<PrivateRoute><Sidebar><AdminCouponsManager /></Sidebar></PrivateRoute>} />
           <Route path='/employee-attendance' element={<PrivateRoute><Sidebar><AdminAttendance /></Sidebar></PrivateRoute>} />
+          <Route path='/roles' element={<PrivateRoute><Sidebar><RolesPermissions /></Sidebar></PrivateRoute>} />
           <Route path='/staff-overview' element={<PrivateRoute><Sidebar><AdminStaffOverview /></Sidebar></PrivateRoute>} />
           <Route path='/shop-status' element={<PrivateRoute><Sidebar><ShopStatusPage /></Sidebar></PrivateRoute>} />
           <Route path='/booking-slots' element={<PrivateRoute><Sidebar><BookingSlots /></Sidebar></PrivateRoute>} />

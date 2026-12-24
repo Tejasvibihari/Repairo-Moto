@@ -180,6 +180,19 @@ const orderSchema = new mongoose.Schema({
     assignedDelivery: { type: String, default: null, trim: true },
     deliveryId: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', default: null },
 
+    // Tasks for other staff (washer, detailer…). See Controllers/jobController.js
+    jobs: [{
+        employeeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Employee', required: true },
+        name: { type: String, trim: true },
+        role: { type: String, trim: true },
+        task: { type: String, required: true, trim: true, maxlength: 200 },
+        status: { type: String, enum: ['assigned', 'in_progress', 'done'], default: 'assigned' },
+        note: { type: String, trim: true, default: '' },
+        assignedAt: { type: Date, default: Date.now },
+        startedAt: { type: Date, default: null },
+        doneAt: { type: Date, default: null },
+    }],
+
     referralProcessed: { type: Boolean, default: false },
 
     partsUsed: [
@@ -289,6 +302,7 @@ const orderSchema = new mongoose.Schema({
 });
 
 orderSchema.index({ userLocation: '2dsphere' });
+orderSchema.index({ 'jobs.employeeId': 1 });
 // Reminder scheduler lookups
 orderSchema.index({ 'followUp.status': 1, 'followUp.remindAt': 1 });
 

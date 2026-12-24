@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { requirePermission } from '../Middleware/requirePermission.js';
 import Order from '../Models/orderModel.js';
 import ServiceReminderConfig from '../Models/serviceReminderConfig.js';
 import NotificationCampaign from '../Models/notificationCampaignModel.js';
@@ -13,15 +14,8 @@ const actorOf = (req) => ({
     name: req.user.leadBy || [req.user.firstName, req.user.lastName].filter(Boolean).join(' ') || req.user.email || '',
 });
 
-/** Mass messaging and global reminder settings are Admin-only (telecallers/managers also pass authAdmin). */
-export const requireAdminOnly = (req, res, next) => {
-    const position = String(req.user?.position || '').trim().toLowerCase().replace(/_/g, ' ');
-    const canManageCampaigns = req.user?.model === 'Admin' || ['manager', 'operational manager', 'ops manager'].includes(position);
-    if (!canManageCampaigns) {
-        return res.status(403).json({ success: false, message: 'Only admins can do this.' });
-    }
-    next();
-};
+/** Mass messaging and global reminder settings. */
+export const requireAdminOnly = requirePermission('notifications.send');
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Manual campaigns (offers / announcements)

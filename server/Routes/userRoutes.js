@@ -5,6 +5,7 @@ import authUser from "../Middleware/authUser.js";
 import authAdmin from "../Middleware/authAdmin.js";
 import { sendPhoneOtp, verifyPhoneOtp, verifyFirebasePhone } from "../Controllers/phoneAuthController.js";
 import { getOrderTracking } from "../Controllers/orderTrackingController.js";
+import { requirePermission } from '../Middleware/requirePermission.js';
 
 
 const router = express.Router();
@@ -18,7 +19,7 @@ router.post("/auth/phone/verify-otp", verifyPhoneOtp);
 router.post("/auth/phone/firebase", verifyFirebasePhone);
 // The app asks this on launch / foreground so a suspended customer is logged out right away.
 router.get("/session", authUser, (req, res) => res.json({ success: true }));
-router.get("/getalluser", getAllUser);
+router.get("/getalluser", authAdmin, requirePermission('users.view', 'referrals.manage'), getAllUser);
 
 // Account deletion / deactivation endpoints (public flow where user verifies with email+password)
 router.post('/account/find', findUserByEmail);
@@ -31,13 +32,13 @@ router.get('/get-user-by-id/:userId', getUserById)
 
 router.get('/withdrawal-history/:userId', authUser, getWithdraHistory);
 router.post('/withdrawal-request/:userId', authUser, withdrawRequest);
-router.put('/update/withdrawal-request/status/:userId', authAdmin, updateWithdrawalStatus);
-router.put('/update-status/:userId', authAdmin, updateUserStatus);
+router.put('/update/withdrawal-request/status/:userId', authAdmin, requirePermission('referrals.manage'), updateWithdrawalStatus);
+router.put('/update-status/:userId', authAdmin, requirePermission('users.manage'), updateUserStatus);
 
 // Admin: view / correct any customer's referral wallet (audited)
-router.get('/admin/referral-users', authAdmin, adminSearchReferralUsers);
-router.get('/admin/referral/:userId', authAdmin, adminGetReferral);
-router.put('/admin/referral/:userId', authAdmin, adminUpdateReferral);
+router.get('/admin/referral-users', authAdmin, requirePermission('referrals.manage'), adminSearchReferralUsers);
+router.get('/admin/referral/:userId', authAdmin, requirePermission('referrals.manage'), adminGetReferral);
+router.put('/admin/referral/:userId', authAdmin, requirePermission('referrals.manage'), adminUpdateReferral);
 
 router.post("/rate-employee", authUser, rateEmployee);
 router.get("/rating-status", authUser, getRatingStatus);

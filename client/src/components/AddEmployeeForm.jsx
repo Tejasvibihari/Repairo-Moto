@@ -5,6 +5,7 @@ import { UserRoundPlus } from 'lucide-react';
 import axios from 'axios';
 import axiosClient from '../service/axiosClient';
 import AlertSnackBar from './ui/AlertSnackBar';
+import RoleOptions from './RoleOptions';
 import { useDispatch } from 'react-redux';
 import { addEmployee, setEmployee } from '../app/slice/employeeSlice';
 
@@ -143,15 +144,9 @@ export default function AddEmployeeForm() {
                     <InputField label="Aadhar" name="aadhar" value={formData.aadhar} type="number" onChange={handleChange} />
                     <InputField label="Driving Licence" name="dl" value={formData.dl} type="text" onChange={handleChange} />
                     <div>
-                        <label className='text-gray-700 font-semibold mb-2 block text-sm'>Position</label>
+                        <label className='text-gray-700 font-semibold mb-2 block text-sm'>Role</label>
                         <select name="position" value={formData.position} onChange={handleChange} required className='border-2 border-gray-300 rounded-md p-2 w-full'>
-                            <option value="" disabled>Select One</option>
-                            <option value="employee">Employee</option>
-                            <option value="mechanic">Mechanic</option>
-                            <option value="delivery">Delivery</option>
-                            <option value="manager">Manager</option>
-                            <option value="operational manager">Operational Manager</option>
-                            <option value="telecaller">Telecaller</option>
+                            <RoleOptions />
                         </select>
                     </div>
                 </div >

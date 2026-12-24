@@ -7,10 +7,13 @@ import axiosClient from '../../service/axiosClient';
 import CircularLoading from '../../components/ui/CircularLoading';
 import Dashboard from '../dashboard/Dashboard';
 import TelecallerDashboard from './TelecallerDashboard';
+import StaffHome from './StaffHome';
+import useAccess from '../../hooks/useAccess';
 
 
 export default function EmployeeDashboard() {
     const employee = useSelector((state) => state.employeeAuth.employee);
+    const { can } = useAccess();
     const [loading, setLoading] = useState(false);
     const [fetchOrder, setFetchOrder] = useState([]);
     const [inProgressOrders, setInProgressOrders] = useState([]);
@@ -40,11 +43,10 @@ export default function EmployeeDashboard() {
         setCompletedOrders(fetchOrder.filter(order => order.status === "Invoice Generated"));
         setTodayCompletedOrders(fetchOrder.filter(order => order.status === "Invoice Generated" && new Date(order.invoiceDate).toDateString() === new Date().toDateString()))
     }, [fetchOrder])
-    if (employee.position === "telecaller") {
-        return <TelecallerDashboard />;
-    }
-    if (employee.position === "operational manager") {
-        return <Dashboard />;
+    // The first dashboard the role has access to; everyone else gets the general staff home.
+    if (can('dashboard.view')) return <Dashboard />;
+    if (!can('orders.assigned')) {
+        return can('leads.own') && !can('jobs.work') ? <TelecallerDashboard /> : <StaffHome />;
     }
     return (
         <>

@@ -3,9 +3,7 @@ import Admin from "../Models/adminModel.js";
 import Employee from "../Models/employeeModel.js";
 import Notification from "../Models/notificationModel.js";
 import { createNotification } from "./notificationService.js";
-
-// Staff who work the support chat (must match Middleware/authAdmin.js allowedPositions).
-const CHAT_STAFF_POSITIONS = ["manager", "operational manager", "telecaller"];
+import { roleKeysWith } from "./roleService.js";
 
 // Notification.recipients.role values (see Models/notificationModel.js)
 const ROLE_FOR_POSITION = {
@@ -52,11 +50,11 @@ const getViewerIds = (io, orderId) => {
     return viewers;
 };
 
-/** Every admin + every manager / operational manager / telecaller. */
+/** Every admin + every staff member whose role has chat support. */
 const getChatStaffRecipients = async () => {
     const [admins, employees] = await Promise.all([
         Admin.find({}, "_id").lean(),
-        Employee.find({ position: { $in: CHAT_STAFF_POSITIONS } }, "_id position").lean(),
+        Employee.find({ position: { $in: await roleKeysWith("chat.reply") } }, "_id position").lean(),
     ]);
     return [
         ...admins.map((a) => ({ userId: a._id, userModel: "Admin", role: "admin" })),

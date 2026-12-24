@@ -1,3 +1,4 @@
+import { roleKeysWith } from "../services/roleService.js";
 import Lead from "../Models/leadModel.js";
 import Employee from "../Models/employeeModel.js";
 import {
@@ -565,6 +566,10 @@ export const getLeadOverview = async (req, res) => {
         };
         const isFollowUpStatus = { $eq: ["$status", "follow_up"] };
 
+        // everyone whose job is working their own leads
+        const managesAll = await roleKeysWith("leads.all");
+        const callerKeys = (await roleKeysWith("leads.own")).filter((k) => !managesAll.includes(k));
+
         const [statusRows, metricRows, telecallers] = await Promise.all([
             Lead.aggregate([
                 { $match: match },
@@ -626,7 +631,7 @@ export const getLeadOverview = async (req, res) => {
                     },
                 },
             ]),
-            Employee.find({ position: "telecaller" })
+            Employee.find({ position: { $in: callerKeys } })
                 .select("firstName lastName email position profileImage")
                 .lean(),
         ]);

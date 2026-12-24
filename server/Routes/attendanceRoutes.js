@@ -13,7 +13,7 @@ import {
 } from "../Controllers/attendanceController.js";
 import { authenticateEmployee } from "../Middleware/employeeAuth.js";
 import authAdmin from "../Middleware/authAdmin.js";
-import requireAdminRole from "../Middleware/requireAdminRole.js";
+import { requirePermission } from '../Middleware/requirePermission.js';
 
 // ── Employee side — mounted at /api/employee/attendance ──
 export const attendanceRouter = express.Router();
@@ -27,6 +27,6 @@ attendanceRouter.get("/", authenticateEmployee, getMyAttendance);
 
 // ── Admin side — mounted at /api/admin/attendance ──
 export const attendanceAdminRouter = express.Router();
-attendanceAdminRouter.get("/report", authAdmin, requireAdminRole, getAttendanceReport);
-attendanceAdminRouter.get("/settings", authAdmin, requireAdminRole, getAttendanceSettings);
-attendanceAdminRouter.put("/settings", authAdmin, requireAdminRole, updateAttendanceSettings);
+attendanceAdminRouter.get("/report", authAdmin, requirePermission('attendance.manage'), getAttendanceReport);
+attendanceAdminRouter.get("/settings", authAdmin, requirePermission('attendance.manage'), getAttendanceSettings);
+attendanceAdminRouter.put("/settings", authAdmin, requirePermission('attendance.manage'), updateAttendanceSettings);

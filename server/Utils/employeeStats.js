@@ -55,6 +55,11 @@ export function orderScopeFor(employee) {
         case "delivery":
             return { deliveryId: oid(employee._id) };
         default: {
+            const has = (p) => employee?.access?.permissions?.includes(p);
+            // Staff who only get jobs count the orders they have a job on; nobody else sees order numbers.
+            if (!has("orders.view")) {
+                return has("jobs.work") ? { "jobs.employeeId": oid(employee._id) } : { _id: null };
+            }
             // Order.city is stored upper-case, Employee.city is stored as typed.
             const city = String(employee?.city || "").trim().toUpperCase();
             return city ? { city } : {};
@@ -288,7 +293,7 @@ export async function buildEmployeeDashboard(employee, now = new Date()) {
         buildAttendanceStats(employee._id, { today, month, now }),
         tracked ? buildDistanceStats(employee._id, { today, month }) : null,
         // Managers: bookings still waiting for a mechanic.
-        tracked ? 0 : Order.countDocuments({
+        !employee.access?.permissions?.includes("orders.view") ? 0 : Order.countDocuments({
             ...scope,
             status: { $in: PENDING_STATUSES },
             $or: [{ mechanicIds: { $exists: false } }, { mechanicIds: { $size: 0 } }],
@@ -315,6 +320,7 @@ export async function buildEmployeeDashboard(employee, now = new Date()) {
         role: position,
         today,
         month,
+        roleName: employee.access?.role?.name || position,
         profile: {
             name: [employee.firstName, employee.lastName].filter(Boolean).join(" ").trim() || employee.email || "",
             city: employee.city || "",
@@ -327,7 +333,7 @@ export async function buildEmployeeDashboard(employee, now = new Date()) {
         rating: position === "mechanic"
             ? { average: round1(employee.averageRating || computedAvg), count: ratings.length }
             : null,
-        team: tracked ? null : { needsMechanic },
+        team: !employee.access?.permissions?.includes("orders.view") ? null : { needsMechanic },
         week,
         upcoming: orderPart.upcoming,
         recent: orderPart.recent,

@@ -90,7 +90,7 @@ function makeStaffOtpHandlers({ purpose, Model, allowed, buildSession }) {
             const checked = await verifyOtp({ phone: toWhatsAppNumber(local), purpose, otp });
             if (!checked.ok) return res.status(checked.status).json({ message: checked.message });
 
-            res.status(200).json(buildSession(account.doc));
+            res.status(200).json(await buildSession(account.doc));
         } catch (err) {
             console.error(`[staffOtp:${purpose}] verify-otp:`, err);
             res.status(500).json({ message: "Could not verify the code. Please try again." });

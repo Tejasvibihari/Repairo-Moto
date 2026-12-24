@@ -3,6 +3,7 @@ import Employee from '../Models/employeeModel.js';
 import Admin from '../Models/adminModel.js';
 import { sendPushToRecipients } from './pushService.js';
 import User from '../Models/userModel.js';
+import { roleKeysWith } from './roleService.js';
 import { sendOrderStatusWhatsApp } from './whatsappService.js';
 /**
  * Create a notification in DB and fire push notifications.
@@ -104,16 +105,16 @@ export function getVendorRecipient(userId) {
 const idOf = (v) => (v && v._id ? v._id : v);
 const sameId = (a, b) => a && b && String(idOf(a)) === String(idOf(b));
 
-/** Managers / operational managers see every order event alongside admins. */
+/** Staff who can see all orders (managers…) hear about every order event alongside admins. */
 export async function getManagerRecipients() {
     const managers = await Employee.find(
-        { position: { $in: ['manager', 'operational manager'] } },
+        { position: { $in: await roleKeysWith('orders.view') } },
         '_id position'
     ).lean();
     return managers.map(m => ({
         userId: m._id,
         userModel: 'Employee',
-        role: m.position === 'manager' ? 'employee' : 'ops_manager',
+        role: m.position === 'operational manager' ? 'ops_manager' : 'employee',
     }));
 }
 

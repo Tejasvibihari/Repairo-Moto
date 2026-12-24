@@ -114,9 +114,10 @@ const empleyeeSchema = new mongoose.Schema({
         type: Date,
         default: null,
     },
+    // Key of the staff role (Utils/permissions.js + Models/roleModel.js). Checked in employeeController.
     position: {
         type: String,
-        enum: ["admin", "employee", "mechanic", "manager", "operational manager", "telecaller", "delivery"],
+        trim: true,
     }
 }, {
     timestamps: true

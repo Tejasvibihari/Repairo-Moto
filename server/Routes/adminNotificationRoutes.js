@@ -6,6 +6,7 @@ import {
     getConfig, updateConfig,
     setOrderFollowUp, listFollowUps,
 } from '../Controllers/notificationAdminController.js';
+import { requirePermission } from '../Middleware/requirePermission.js';
 
 const router = express.Router();
 router.use(authAdmin);
@@ -17,11 +18,11 @@ router.get('/campaigns', requireAdminOnly, listCampaigns);
 router.delete('/campaigns/:id', requireAdminOnly, cancelCampaign);
 
 // Automatic service-reminder settings
-router.get('/reminder-config', getConfig);                       // any staff can read
+router.get('/reminder-config', requirePermission('notifications.send', 'orders.view'), getConfig);
 router.put('/reminder-config', requireAdminOnly, updateConfig);  // only admin can change
 
 // Per-order reminder (staff who manage bookings can set it)
-router.get('/follow-ups', listFollowUps);
-router.put('/follow-up/:orderId', setOrderFollowUp);
+router.get('/follow-ups', requirePermission('orders.view'), listFollowUps);
+router.put('/follow-up/:orderId', requirePermission('orders.manage'), setOrderFollowUp);
 
 export default router;

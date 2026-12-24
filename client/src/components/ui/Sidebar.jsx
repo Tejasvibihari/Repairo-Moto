@@ -5,7 +5,7 @@ import { useNavigate, useLocation, Link } from 'react-router-dom';
 import {
     Home, Bike, FileText, NotebookPen, User2, Briefcase,
     ShoppingCart, QrCode, Menu, ChevronLeft, ChevronRight,
-    User, DollarSign, X, Receipt, Smartphone, MapPin, Users, CalendarDays, BarChart3, Store, Megaphone, BellRing, MessageCircle, Image, UserPlus, Clock3, Wrench
+    User, DollarSign, X, Receipt, Smartphone, MapPin, Users, CalendarDays, BarChart3, Store, Megaphone, BellRing, MessageCircle, Image, UserPlus, Clock3, Wrench, ShieldCheck
 } from 'lucide-react';
 import { useSelector } from 'react-redux';
 
@@ -39,6 +39,7 @@ const Sidebar = ({ children }) => {
         { section: 'Communication & Growth', id: 'whatsapp-alerts', path: '/whatsapp-alerts', label: 'WhatsApp Alerts', icon: <MessageCircle size={18} /> },
         { section: 'Billing', id: 'manual-invoice', path: '/manual-invoice', label: 'Manual Invoice', icon: <Receipt size={18} /> },
         { section: 'People', id: 'manage-employee', path: '/manage-employee', label: 'Manage Employee', icon: <User2 size={18} /> },
+        { section: 'People', id: 'roles', path: '/roles', label: 'Roles & Access', icon: <ShieldCheck size={18} /> },
         { section: 'People', id: 'manage-vendor', path: '/manage-vendor', label: 'Manage Vendor', icon: <Briefcase size={18} /> },
         { section: 'People', id: 'all-user', path: '/all-user', label: 'All Users', icon: <User size={18} /> },
         { section: 'People', id: 'manage-referral', path: '/manage-referral', label: 'Manage Referral', icon: <DollarSign size={18} /> },

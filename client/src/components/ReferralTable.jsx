@@ -23,7 +23,7 @@ const ReferralTable = ({ users }) => {
         switch (action) {
             case 'view':
                 // Replace with your navigation logic
-                navigate(`/detail-manage-referral/${userId}`);
+                navigate(`${location.pathname.startsWith('/employee/') ? '/employee/referral-wallets' : '/detail-manage-referral'}/${userId}`);
                 break;
             case 'edit':
                 console.log(`Navigate to edit page for user ${userId}`);

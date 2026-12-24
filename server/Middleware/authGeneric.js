@@ -4,6 +4,7 @@ import Employee from '../Models/employeeModel.js';
 import Admin from '../Models/adminModel.js';
 import Vendor from '../Models/vendorModel.js';
 import { isSuspended, suspendedBody } from '../Utils/userAuth.js';
+import { accessFor } from '../services/roleService.js';
 
 /**
  * Generic authentication middleware that works for ANY role
@@ -61,6 +62,7 @@ const authGeneric = async (req, res, next) => {
                 role: employee.position || 'employee',
                 model: 'Employee',
                 position: employee.position,
+                access: await accessFor(employee),
                 firstName: employee.firstName,
                 lastName: employee.lastName
             };

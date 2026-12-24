@@ -1,6 +1,5 @@
 import express from 'express';
 import authAdmin from '../Middleware/authAdmin.js';
-import requireAdminOrManager from '../Middleware/requireAdminOrManager.js';
 import {
     listServices,
     getService,
@@ -8,23 +7,20 @@ import {
     updateService,
     deleteService,
 } from '../Controllers/serviceController.js';
+import { requirePermission } from '../Middleware/requirePermission.js';
 
 // Mount at /api/admin/services
 //
-// authAdmin lets Admin, Manager, Operational Manager and Telecaller in.
-//  - READ (list / get one): everyone authAdmin lets in, because anyone who can
-//    create a manual invoice (including telecallers) must be able to pick a
-//    saved service while doing so.
-//  - WRITE (create / update / delete): Admin, Manager and Operational Manager
-//    only (requireAdminOrManager).
+// Reading is also open to staff who create orders or invoices, because they pick from this list.
 const router = express.Router();
 router.use(authAdmin);
+const canRead = requirePermission('services.manage', 'orders.manage', 'invoices.manage');
 
-router.get('/', listServices);
-router.get('/:id', getService);
+router.get('/', canRead, listServices);
+router.get('/:id', canRead, getService);
 
-router.post('/', requireAdminOrManager, createService);
-router.put('/:id', requireAdminOrManager, updateService);
-router.delete('/:id', requireAdminOrManager, deleteService);
+router.post('/', requirePermission('services.manage'), createService);
+router.put('/:id', requirePermission('services.manage'), updateService);
+router.delete('/:id', requirePermission('services.manage'), deleteService);
 
 export default router;

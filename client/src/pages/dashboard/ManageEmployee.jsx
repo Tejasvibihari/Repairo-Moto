@@ -3,6 +3,7 @@ import AddEmployeeForm from '../../components/AddEmployeeForm'
 import EmployeeCard from '../../components/EmployeeCard'
 import axiosClient from '../../service/axiosClient'
 import { useDispatch, useSelector } from 'react-redux'
+import { Link } from 'react-router-dom'
 import { setEmployee } from '../../app/slice/employeeSlice'
 import AlertSnackBar from '../../components/ui/AlertSnackBar'
 
@@ -45,6 +46,7 @@ export default function ManageEmployee() {
                 severity={snackBarSeverity}
                 onClose={handleCloseSnackBar} // Close function for the Snackbar
             />
+            <div className='mb-3 text-right'><Link to='/roles' className='text-sm font-bold text-secondary underline decoration-primary decoration-2 underline-offset-4'>Create or edit roles</Link></div>
             <AddEmployeeForm />
             <div className='grid grid-cols-1 md:grid-cols-4 gap-4'>
                 {employees <= 0 ?

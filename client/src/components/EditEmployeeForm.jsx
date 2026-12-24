@@ -1,3 +1,4 @@
+import RoleOptions from './RoleOptions';
 import React, { useState } from 'react';
 import Heading from './ui/Heading';
 import { UserPen, User, Mail, Phone, MapPin, CreditCard, FileText, Briefcase, Camera } from 'lucide-react';
@@ -183,14 +184,7 @@ export default function EditEmployeeForm({ initialData, onSuccess }) {
                                 className="w-full px-4 py-3 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-200 transition-all duration-200 outline-none bg-white"
                                 required
                             >
-                                <option value="" disabled>Select role</option>
-                                <option value="admin">Operation Manager</option>
-                                <option value="mechanic">Mechanic</option>
-                                <option value="delivery">Delivery</option>
-                                <option value="manager">Manager</option>
-                                <option value="hr">HR</option>
-                                <option value="telecaller">Telecaller</option>
-                                <option value="accountant">Accountant</option>
+                                <RoleOptions current={initialData?.position} />
                             </select>
                         </div>
 

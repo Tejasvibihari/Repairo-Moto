@@ -1,5 +1,6 @@
 import Employee from '../Models/employeeModel.js';
 import jwt from 'jsonwebtoken';
+import { accessFor } from '../services/roleService.js';
 
 export const authenticateEmployee = async (req, res, next) => {
     try {
@@ -23,7 +24,7 @@ export const authenticateEmployee = async (req, res, next) => {
         );
 
         const employee = await Employee.findById(decoded.id)
-            .select('-password')
+            .select('-password -otp -otpExpires')
             .lean();
 
         if (!employee) {
@@ -32,6 +33,8 @@ export const authenticateEmployee = async (req, res, next) => {
                 message: 'Employee not found',
             });
         }
+
+        employee.access = await accessFor(employee);   // role name + permissions, also sent to the apps by /me
 
         const fullName = `${employee.firstName || ''} ${employee.lastName || ''}`
             .trim();

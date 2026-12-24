@@ -1,5 +1,7 @@
 // Shared helpers for the lead feature (leadController + lead overview).
 
+import { can } from "../services/roleService.js";
+
 // Business timezone used for "today" / "last 7 days" boundaries.
 // Default IST (UTC+5:30). Override with LEAD_TZ_OFFSET_MIN in .env.
 const TZ_OFFSET_MIN = Number.isFinite(Number(process.env.LEAD_TZ_OFFSET_MIN))
@@ -43,13 +45,11 @@ export const escapeRegex = (str = "") =>
 
 export const isAdmin = (user) => user?.role === "Admin";
 
-// Telecallers only ever see / touch the leads they created.
-export const isTelecallerUser = (user) =>
-    user?.role === "Employee" &&
-    String(user?.position || "").trim().toLowerCase() === "telecaller";
+// Staff without "All leads" only ever see / touch the leads they created.
+export const isTelecallerUser = (user) => !can(user, "leads.all");
 
 // Mongo filter fragment restricting a request to what the caller may see.
-// Admin / manager / operational manager → everything. Telecaller → own leads.
+// Admin and roles with "All leads" → everything. Others → own leads.
 export const ownershipFilter = (user) => {
     if (!isTelecallerUser(user)) return {};
     return { leadBy: user.leadBy };

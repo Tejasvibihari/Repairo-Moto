@@ -11,6 +11,7 @@ import {
     markAdminMessagesRead,
     getReplySuggestions,
 } from "../Controllers/chatController.js";
+import { requirePermission } from '../Middleware/requirePermission.js';
 
 const router = express.Router();
 
@@ -19,11 +20,11 @@ router.get("/:orderId/messages", authUser, getUserMessages);
 router.post("/:orderId/messages", authUser, sendUserMessage);
 
 // Admin/Employee routes
-router.get("/admin/orders", authAdmin, getChatOrdersList);
-router.get("/admin/:orderId/messages", authAdmin, getAdminMessages);
-router.post("/admin/:orderId/messages", authAdmin, sendAdminMessage);
-router.get("/admin/unread-counts", authAdmin, getUnreadCounts);
-router.post("/admin/:orderId/read", authAdmin, markAdminMessagesRead);
-router.get("/admin/:orderId/suggestions", authAdmin, getReplySuggestions);
+router.get("/admin/orders", authAdmin, requirePermission('chat.reply'), getChatOrdersList);
+router.get("/admin/:orderId/messages", authAdmin, requirePermission('chat.reply'), getAdminMessages);
+router.post("/admin/:orderId/messages", authAdmin, requirePermission('chat.reply'), sendAdminMessage);
+router.get("/admin/unread-counts", authAdmin, requirePermission('chat.reply'), getUnreadCounts);
+router.post("/admin/:orderId/read", authAdmin, requirePermission('chat.reply'), markAdminMessagesRead);
+router.get("/admin/:orderId/suggestions", authAdmin, requirePermission('chat.reply'), getReplySuggestions);
 
 export default router;

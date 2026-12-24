@@ -1,6 +1,5 @@
 import express from 'express';
 import authAdmin from '../Middleware/authAdmin.js';
-import requireAdminOrManager from '../Middleware/requireAdminOrManager.js';
 import {
     getPublicSlots,
     adminListSlots,
@@ -10,10 +9,11 @@ import {
     deleteSlot,
     generateSlots,
 } from '../Controllers/bookingSlotController.js';
+import { requirePermission } from '../Middleware/requirePermission.js';
 
 // ─── Admin router — mount at /api/admin/booking-slots ────────────────────────
 export const adminBookingSlotRouter = express.Router();
-adminBookingSlotRouter.use(authAdmin, requireAdminOrManager);
+adminBookingSlotRouter.use(authAdmin, requirePermission('slots.manage'));
 
 adminBookingSlotRouter.get('/', adminListSlots);
 adminBookingSlotRouter.post('/', createSlot);

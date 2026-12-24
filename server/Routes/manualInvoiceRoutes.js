@@ -8,19 +8,11 @@ import {
     listMechanics,
 } from '../Controllers/manualInvoiceController.js';
 import authAdmin from '../Middleware/authAdmin.js';
+import { requirePermission } from '../Middleware/requirePermission.js';
 
 const router = express.Router();
 
-// authAdmin accepts admin tokens plus employees with the positions
-// telecaller / manager / operational manager (see Middleware/authAdmin.js).
-// It sets req.user.role to 'Admin' or 'Employee'.
-const adminOnly = (req, res, next) => {
-    if (req.user?.role === 'Admin' || req.user?.role === 'Employee') return next();
-    return res.status(403).json({
-        success: false,
-        message: 'Admin access required',
-    });
-};
+const adminOnly = requirePermission('invoices.manage');
 
 // Every manual-invoice route requires a valid token
 router.use(authAdmin);
@@ -36,7 +28,7 @@ router.get('/mechanics', adminOnly, listMechanics);
 
 // Get a single manual invoice by ID.
 // Staff (e.g. telecallers) can open the invoice linked to one of their leads.
-router.get('/:id', getManualInvoiceById);
+router.get('/:id', requirePermission('invoices.manage', 'orders.view', 'leads.own', 'leads.all'), getManualInvoiceById);
 
 // Update a manual invoice by ID (admin only)
 router.put('/:id', adminOnly, updateManualInvoice);

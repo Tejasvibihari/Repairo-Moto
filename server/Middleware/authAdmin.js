@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import Admin from '../Models/adminModel.js';
 import Employee from '../Models/employeeModel.js';
+import { accessFor } from '../services/roleService.js';
 
 const authAdmin = async (req, res, next) => {
     const token = req.header('Authorization')?.replace('Bearer ', '');
@@ -73,17 +74,10 @@ const authAdmin = async (req, res, next) => {
             .lean();
 
         if (employee) {
-            const position = String(employee.position || '')
-                .trim()
-                .toLowerCase()
-                .replace(/_/g, ' ');
-            const allowedPositions = [
-                'telecaller',
-                'operational manager',
-                'manager',
-            ];
+            // Any role with permissions gets in; each route then asks for its own with requirePermission().
+            const access = await accessFor(employee);
 
-            if (!allowedPositions.includes(position)) {
+            if (!access.permissions.length) {
                 return res.status(403).json({
                     success: false,
                     message: 'Unauthorized employee role',
@@ -95,6 +89,7 @@ const authAdmin = async (req, res, next) => {
 
             req.user = {
                 ...employee,
+                access,
                 role: 'Employee',
                 model: 'Employee',
 

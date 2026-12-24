@@ -1,6 +1,5 @@
 import express from "express";
 import authAdmin from "../Middleware/authAdmin.js";
-import requireAdminRole from "../Middleware/requireAdminRole.js";
 import { resumeUpload } from "../Middleware/resumeMulter.js";
 import {
     getPublicJobs,
@@ -15,6 +14,7 @@ import {
     deleteApplication,
     downloadResume,
 } from "../Controllers/careerController.js";
+import { requirePermission } from '../Middleware/requirePermission.js';
 
 // Tiny in-memory limiter for the public apply endpoint (5 submissions / hour / IP).
 const hits = new Map();
@@ -45,7 +45,7 @@ publicCareerRouter.post("/:id/apply", applyLimiter, resumeUpload, applyToJob);
 
 // ── Admin only: /api/admin/careers ───────────────────────────
 export const adminCareerRouter = express.Router();
-adminCareerRouter.use(authAdmin, requireAdminRole);
+adminCareerRouter.use(authAdmin, requirePermission('careers.manage'));
 
 adminCareerRouter.get("/jobs", getAdminJobs);
 adminCareerRouter.post("/jobs", createJob);

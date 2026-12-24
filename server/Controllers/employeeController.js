@@ -5,12 +5,14 @@ import fs from "fs";
 import jwt from "jsonwebtoken";
 import path from 'path';
 import { localNumber, looksLikePhone, phoneMatchQuery } from "../Utils/phone.js";
+import { accessFor, findRole } from "../services/roleService.js";
+import { normalizeRoleKey } from "../Utils/permissions.js";
 
 const INVALID_PHONE = "Enter a valid 10-digit mobile number.";
 const DUPLICATE_PHONE = "An employee with this phone number already exists";
 
 /** Token + response body for a logged-in employee. Shared by password login and WhatsApp-OTP login. */
-export const buildEmployeeSession = (employee) => {
+export const buildEmployeeSession = async (employee) => {
     const token = jwt.sign(
         { id: employee._id, role: employee.position },
         process.env.EMPLOYEE_JWT_SECRET,
@@ -18,7 +20,7 @@ export const buildEmployeeSession = (employee) => {
     );
     // Exclude the password (and any stored OTP) from the response
     const { password: _p, otp: _o, otpExpires: _e, ...employeeData } = employee._doc;
-    return { message: "Sign-in successful", token, employee: employeeData };
+    return { message: "Sign-in successful", token, employee: { ...employeeData, access: await accessFor(employee) } };
 };
 export const createEmployee = async (req, res) => {
     const {
@@ -52,6 +54,11 @@ export const createEmployee = async (req, res) => {
             return res.status(400).json({ message: DUPLICATE_PHONE });
         }
 
+        const role = position ? await findRole(position) : null;
+        if (!role) {
+            return res.status(400).json({ message: "Choose a valid role for this employee." });
+        }
+
         // Generate password
         const firstNameDigits = firstName.slice(0, 4);
         const lastPhoneDigits = localPhone.slice(-4);
@@ -73,7 +80,7 @@ export const createEmployee = async (req, res) => {
             lastName,
             email,
             phone: localPhone,
-            position,
+            position: role.key,
             password: hashedPassword,
             address,
             city,
@@ -139,7 +146,7 @@ export const employeeSignIn = async (req, res) => {
             return res.status(401).json({ message: "Invalid credentials" });
         }
 
-        res.status(200).json(buildEmployeeSession(employee));
+        res.status(200).json(await buildEmployeeSession(employee));
     } catch (error) {
         console.error("Error during employee sign-in:", error);
         res.status(500).json({ message: "Internal server error" });
@@ -147,13 +154,18 @@ export const employeeSignIn = async (req, res) => {
 };
 
 
+// Identity documents are for admins only; colleagues see the contact and work details.
+const visibleFields = (req) => (req.user?.model === "Admin"
+    ? "-password -otp -otpExpires"
+    : "-password -otp -otpExpires -aadhar -aadharImages -dl -dlImage -expoPushToken");
+
 export const getAllEmployee = async (req, res) => {
     try {
         // Extract query parameters from the request
         const query = req.query;
 
         // Fetch employees based on the query, or fetch all if no query is provided
-        const employees = await Employee.find(query).select("-password");
+        const employees = await Employee.find(query).select(visibleFields(req));
 
         // Check if employees exist
         if (!employees.length) {
@@ -239,6 +251,14 @@ export const updateEmployeeById = async (req, res) => {
             nextPhone = localPhone;
         }
 
+        // Role: only checked when it changes, so staff with an old value can still be edited
+        let position = employee.position;
+        if (req.body.position && normalizeRoleKey(req.body.position) !== normalizeRoleKey(position)) {
+            const role = await findRole(req.body.position);
+            if (!role) return res.status(400).json({ message: "Choose a valid role for this employee." });
+            position = role.key;
+        }
+
         let profileImage = employee.profileImage; // keep existing by default
 
         if (req.file) {
@@ -275,7 +295,7 @@ export const updateEmployeeById = async (req, res) => {
                 lastName: req.body.lastName,
                 email: req.body.email,
                 phone: nextPhone,
-                position: req.body.position,
+                position,
                 address: req.body.address,
                 city: req.body.city,
                 state: req.body.state,
@@ -304,7 +324,7 @@ export const updateEmployeeById = async (req, res) => {
 export const getEmployeeById = async (req, res) => {
     try {
         const { id } = req.params;
-        const employee = await Employee.findById(id).select("-password");
+        const employee = await Employee.findById(id).select(visibleFields(req));
         if (!employee) {
             return res.status(404).json({ message: "Employee not found" });
         }

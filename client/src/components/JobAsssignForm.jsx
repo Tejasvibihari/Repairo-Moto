@@ -6,13 +6,15 @@ import {
     User, Wrench, Store, Calendar, Clock, CreditCard,
     MapPin, Phone, Mail, Bike, Package, Truck, RefreshCw,
     CheckCircle, Clock as ClockIcon, XCircle, FileText, DollarSign,
-    Navigation, UserCheck, ExternalLink, IndianRupee, AlertCircle,
+    Navigation, UserCheck, ExternalLink, IndianRupee, AlertCircle, ClipboardList,
 } from 'lucide-react';
 import { formatDate, formatTime } from '../utils/DateFormate';
 import SelectMechanicDialog from './ui/SelectMechanicDialog';
 import SelectDeliveryDialog from './ui/SelectDeliveryDialog';
 import SelectVendorDialog from './ui/SelectVendorDialog';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import useAccess from '../hooks/useAccess';
+import OrderJobs from './OrderJobs';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
@@ -25,6 +27,9 @@ const MIN_CANCEL_REASON = 5;
 const MAX_CANCEL_REASON = 300;
 
 export default function JobAsssignForm({ id }) {
+    const { can } = useAccess();
+    const canManage = can('orders.manage');   // "See all orders" alone is read-only
+    const invoicePath = useLocation().pathname.startsWith('/employee/') ? '/employee/generate-invoice' : '/generate-invoice-form';
     const [snackBarOpen, setSnackBarOpen] = useState(false);
     const [snackBarMessage, setSnackBarMessage] = useState('');
     const [snackBarSeverity, setSnackBarSeverity] = useState('success');
@@ -267,7 +272,7 @@ export default function JobAsssignForm({ id }) {
     const sections = [
         { id: 'customer', label: 'Customer', icon: User },
         { id: 'bike', label: 'Bike & Service', icon: Bike },
-        { id: 'vendor', label: 'Vendor & Parts', icon: Package },
+        { id: 'vendor', label: 'Vendor, Parts & Jobs', icon: Package },
         { id: 'schedule', label: 'Schedule & Status', icon: Calendar },
     ];
 
@@ -367,7 +372,7 @@ export default function JobAsssignForm({ id }) {
                                     </div>
                                 </div>
 
-                                <div>
+                                <div className={canManage ? '' : 'hidden'}>
                                     <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">Quick Actions</h3>
                                     <div className="space-y-2">
                                         <button onClick={handleMechanicDialogOpen} className="w-full flex items-center justify-center gap-2 bg-white border border-gray-200 hover:border-amber-300 rounded-lg px-4 py-2 text-sm font-medium text-gray-700 transition">
@@ -378,6 +383,9 @@ export default function JobAsssignForm({ id }) {
                                         </button>
                                         <button onClick={handleDeliveryDialogOpen} className="w-full flex items-center justify-center gap-2 bg-white border border-gray-200 hover:border-amber-300 rounded-lg px-4 py-2 text-sm font-medium text-gray-700 transition">
                                             <Truck size={16} /> {orderById.assignedDelivery ? 'Change Delivery' : 'Assign Delivery'}
+                                        </button>
+                                        <button onClick={() => setActiveSection('vendor')} className="w-full flex items-center justify-center gap-2 bg-white border border-gray-200 hover:border-amber-300 rounded-lg px-4 py-2 text-sm font-medium text-gray-700 transition">
+                                            <ClipboardList size={16} /> Assign Other Job
                                         </button>
                                     </div>
                                 </div>
@@ -464,7 +472,7 @@ export default function JobAsssignForm({ id }) {
                                                         <p className="text-amber-700">Not assigned yet</p>
                                                     )}
                                                 </div>
-                                                <button onClick={handleMechanicDialogOpen} className="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm font-medium transition flex items-center gap-2">
+                                                <button onClick={handleMechanicDialogOpen} className={`px-5 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm font-medium transition items-center gap-2 ${canManage ? 'flex' : 'hidden'}`}>
                                                     <RefreshCw size={16} /> {orderById.assignedMechanics?.length ? 'Change' : 'Assign'} Mechanics
                                                 </button>
                                             </div>
@@ -493,13 +501,14 @@ export default function JobAsssignForm({ id }) {
                                                 <div className="bg-amber-50 rounded-xl p-5 border border-amber-100">
                                                     <h3 className="font-semibold text-gray-800 flex items-center gap-2"><Store size={18} /> Vendor</h3>
                                                     <p className="mt-2 text-amber-700">{orderById.assignedVendor || 'Not assigned'}</p>
-                                                    <button onClick={handleVendorDialogOpen} className="mt-3 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm transition flex items-center gap-2"><RefreshCw size={16} /> {orderById.assignedVendor ? 'Change' : 'Assign'} Vendor</button>
+                                                    {canManage && <button onClick={handleVendorDialogOpen} className="mt-3 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm transition flex items-center gap-2"><RefreshCw size={16} /> {orderById.assignedVendor ? 'Change' : 'Assign'} Vendor</button>}
                                                 </div>
                                                 <div className="bg-amber-50 rounded-xl p-5 border border-amber-100">
                                                     <h3 className="font-semibold text-gray-800 flex items-center gap-2"><Truck size={18} /> Delivery Partner</h3>
                                                     <p className="mt-2 text-amber-700">{orderById.assignedDelivery || 'Not assigned'}</p>
-                                                    <button onClick={handleDeliveryDialogOpen} className="mt-3 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm transition flex items-center gap-2"><RefreshCw size={16} /> {orderById.assignedDelivery ? 'Change' : 'Assign'} Delivery</button>
+                                                    {canManage && <button onClick={handleDeliveryDialogOpen} className="mt-3 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-sm transition flex items-center gap-2"><RefreshCw size={16} /> {orderById.assignedDelivery ? 'Change' : 'Assign'} Delivery</button>}
                                                 </div>
+                                                <OrderJobs order={orderById} canManage={canManage} />
                                             </div>
                                         </div>
                                     </div>
@@ -533,7 +542,7 @@ export default function JobAsssignForm({ id }) {
                                         </div>
 
                                         {/* Status & Payment Update Cards */}
-                                        <div className="grid md:grid-cols-2 gap-6">
+                                        <div className={canManage ? 'grid md:grid-cols-2 gap-6' : 'hidden'}>
                                             <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
                                                 <h3 className="text-sm font-semibold text-gray-700 mb-4">Update Order Status</h3>
                                                 <div className="flex flex-col gap-3">
@@ -633,8 +642,8 @@ export default function JobAsssignForm({ id }) {
 
                                 {/* Action Buttons */}
                                 <div className="mt-8 flex justify-end gap-4 pt-4 border-t border-gray-200">
-                                    <Link
-                                        to={orderById.status === 'Work Completed' ? `/generate-invoice-form/${orderById._id}` : '#'}
+                                    {(canManage || can('invoices.manage')) && <Link
+                                        to={orderById.status === 'Work Completed' ? `${invoicePath}/${orderById._id}` : '#'}
                                         onClick={(e) => {
                                             if (loading || orderById.status !== 'Work Completed') e.preventDefault();
                                         }}
@@ -645,7 +654,7 @@ export default function JobAsssignForm({ id }) {
                                             }`}
                                     >
                                         <FileText size={18} /> Generate Invoice
-                                    </Link>
+                                    </Link>}
 
                                     {/* View Invoice button - active if invoice exists */}
                                     <Link

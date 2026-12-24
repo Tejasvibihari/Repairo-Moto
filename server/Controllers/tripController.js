@@ -29,8 +29,6 @@ import {
     tripPayload,
 } from "../services/tripService.js";
 
-const WATCHER_POSITIONS = ["manager", "operational manager"];
-
 const fail = (res, err, tag) => {
     if (err instanceof TripError) {
         return res.status(err.status).json({ success: false, code: err.code, message: err.message });
@@ -159,10 +157,6 @@ export const getMyTripSummary = async (req, res) => {
 // GET /api/admin/tracking/trips/order/:orderId
 export const getOrderTrips = async (req, res) => {
     try {
-        const u = req.user || {};
-        if (!(u.model === "Admin" || WATCHER_POSITIONS.includes(u.position))) {
-            return res.status(403).json({ success: false, message: "Not allowed." });
-        }
         const { orderId } = req.params;
         if (!mongoose.Types.ObjectId.isValid(orderId)) {
             return res.status(400).json({ success: false, message: "Invalid order id." });

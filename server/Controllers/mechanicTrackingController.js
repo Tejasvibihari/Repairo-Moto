@@ -24,7 +24,6 @@ async function isCheckedInNow(employeeId) {
     return !!rec?.checkIn?.at && !rec.checkOut?.at && !openBreakOf(rec.breaks);
 }
 
-const WATCHER_POSITIONS = ["manager", "operational manager"];
 
 const nameOf = (e) =>
     [e.firstName, e.lastName].filter(Boolean).join(" ").trim() || e.email;
@@ -208,10 +207,6 @@ export const postMyLocation = async (req, res) => {
 // GET /api/admin/tracking/live — snapshot for the admin map (before socket updates arrive)
 export const getLiveMechanics = async (req, res) => {
     try {
-        const u = req.user || {};
-        const allowed = u.model === "Admin" || WATCHER_POSITIONS.includes(u.position);
-        if (!allowed) return res.status(403).json({ success: false, message: "Not allowed." });
-
         const list = await Employee.find({ isOnline: true, position: { $in: TRACKABLE_POSITIONS } })
             .select("firstName lastName email phone position profileImage currentLocation lastSeenAt lastOnlineAt")
             .lean();
@@ -245,10 +240,6 @@ export const getLiveMechanics = async (req, res) => {
 // instead of just showing an empty map.
 export const getTrackableStaff = async (req, res) => {
     try {
-        const u = req.user || {};
-        const allowed = u.model === "Admin" || WATCHER_POSITIONS.includes(u.position);
-        if (!allowed) return res.status(403).json({ success: false, message: "Not allowed." });
-
         const list = await Employee.find({ position: { $in: TRACKABLE_POSITIONS } })
             .select("firstName lastName email phone position isOnline lastOnlineAt lastOfflineAt lastSeenAt currentLocation")
             .lean();

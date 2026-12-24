@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import { Bell, X } from 'lucide-react';
 import { chatApi } from '../service/chatApi';
+import useAccess from '../hooks/useAccess';
 import {
     armChatSoundUnlock,
     chatPresence,
@@ -20,11 +21,7 @@ const SOCKET_URL = import.meta.env.VITE_API_URL;
 const ASK_HIDDEN_KEY = 'chat-desktop-alert-hidden';
 const TOAST_MS = 9000;
 
-// Staff who have a Chat Support screen (see EmployeeSidebar menus) and where it lives
-const CHAT_PAGE = {
-    telecaller: '/employee/chat-support',
-    'operational manager': '/employee/manager-chat',
-};
+const CHAT_PAGE = '/employee/chat-support';
 
 /**
  * Mounted once for the whole app (outside <Routes>). While a chat-support employee is
@@ -38,9 +35,9 @@ export default function ChatNotifier() {
     navigateRef.current = navigate;
 
     const isEmployee = useSelector((s) => s.employeeAuth?.isAuthenticated);
-    const position = useSelector((s) => s.employeeAuth?.employee?.position);
+    const { permissions } = useAccess();
     const token = useSelector((s) => s.auth.employeeToken);
-    const chatPath = isEmployee ? CHAT_PAGE[position] : null;
+    const chatPath = isEmployee && permissions.includes('chat.reply') ? CHAT_PAGE : null;
     const chatPathRef = useRef(chatPath);
     chatPathRef.current = chatPath;
 

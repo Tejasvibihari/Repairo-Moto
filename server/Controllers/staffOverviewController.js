@@ -25,9 +25,9 @@ import {
     isValidDateKey,
     istDateKey,
 } from "../Utils/attendanceUtils.js";
+import { listRoles } from "../services/roleService.js";
 import { toKm } from "../Utils/geo.js";
 
-const POSITIONS = ["mechanic", "delivery", "telecaller", "manager", "operational manager", "employee"];
 const normalizePosition = (value) => String(value || "").trim().toLowerCase().replace(/_/g, " ");
 const DONE_STATUSES = ["Work Completed", "Invoice Generated", "Completed"];
 const OPEN_STATUSES = ["Mechanic Assigned", "Mechanic Start", "Mechanic Arrived", "In Progress", "Completion Requested"];
@@ -220,10 +220,11 @@ export const getStaffOverview = async (req, res) => {
     try {
         const range = parseRange(req.query);
         if (range.error) return res.status(400).json({ success: false, message: range.error });
+        const roles = await listRoles();
         const requestedPosition = normalizePosition(req.query.position);
         const position = requestedPosition === "all" || !requestedPosition
             ? "all"
-            : POSITIONS.includes(requestedPosition) ? requestedPosition : "all";
+            : roles.some((r) => r.key === requestedPosition) ? requestedPosition : "all";
 
         // "all" must include legacy/custom employee positions too; only admin
         // accounts are excluded from the staff overview.
@@ -249,6 +250,7 @@ export const getStaffOverview = async (req, res) => {
                 leads: sum((r) => r.leads?.total),
                 converted: sum((r) => r.leads?.converted),
             },
+            roles: roles.map(({ key, name }) => ({ key, name })),
             rows,
         });
     } catch (err) {

@@ -1,17 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import {
-    Home, ShoppingCart, Bike, Briefcase, QrCode, FileText, NotebookPen,
-    Menu, X, ChevronLeft, ChevronRight, ChevronDown,
-    HandCoins, User, MapPin, PhoneCall, Users, Store, CalendarDays,
-    Receipt, FilePlus, MessageCircle, Ticket, Image, Megaphone, Settings,
-    Truck, Share2, UserCog, Clock3, Wrench,
-} from 'lucide-react';
+import { Menu, X, ChevronLeft, ChevronRight, ChevronDown } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { useChatUnreadTotal } from '../../utils/chatAlerts';
+import useAccess from '../../hooks/useAccess';
+import { menuFor } from '../../config/staffMenu';
 
 const S = 18;
-const CHAT_ITEM_IDS = ['chat-support', 'manager-chat'];
+const CHAT_ITEM_IDS = ['chat-support'];
 
 // Soft pulsing green glow AROUND the Chat Support menu entry while customer messages are unread
 const CHAT_GLOW_CSS = `
@@ -22,68 +18,6 @@ const CHAT_GLOW_CSS = `
 .chat-glow { position: relative; z-index: 1; animation: chat-menu-glow 1.5s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .chat-glow { animation: none; box-shadow: 0 0 0 1px rgba(34,197,94,.9), 0 0 10px 3px rgba(34,197,94,.6); } }
 `;
-
-/* ------------------------------------------------------------------
-   Menus. An entry is either a plain item { id, path, label, icon }
-   or a group { group, label, icon, items: [...] }.
-   Role restrictions are unchanged: position decides which menu loads.
------------------------------------------------------------------- */
-const TELECALLER_MENU = [
-    { id: 'dashboard', path: '/employee/dashboard', label: 'Dashboard', icon: <Home size={S} /> },
-    { id: 'leads', path: '/employee/leads', label: 'Leads', icon: <PhoneCall size={S} /> },
-    { id: 'attendance', path: '/employee/attendance', label: 'Attendance', icon: <CalendarDays size={S} /> },
-    { id: 'invoices-create', path: '/employee/invoices/create', label: 'Create Invoice', icon: <FilePlus size={S} /> },
-    { id: 'invoices', path: '/employee/invoices', label: 'Invoices', icon: <FileText size={S} /> },
-    { id: 'chat-support', path: '/employee/chat-support', label: 'Chat Support', icon: <MessageCircle size={S} /> },
-];
-
-const MANAGER_MENU = [
-    { id: 'dashboard', path: '/employee/dashboard', label: 'Dashboard', icon: <Home size={S} /> },
-    {
-        group: 'orders', label: 'Orders & Billing', icon: <Truck size={S} />,
-        items: [
-            { id: 'manager-orders', path: '/employee/manager-orders', label: 'Orders', icon: <ShoppingCart size={S} /> },
-            { id: 'manager-create-invoice', path: '/employee/manager-invoices/create', label: 'Create Invoice', icon: <FilePlus size={S} /> },
-            { id: 'manager-invoices', path: '/employee/manager-invoices', label: 'Invoice', icon: <Receipt size={S} /> },
-            { id: 'live-tracking', path: '/employee/live-tracking', label: 'Live Tracking', icon: <MapPin size={S} /> },
-        ],
-    },
-    {
-        group: 'growth', label: 'Customers & Growth', icon: <Share2 size={S} />,
-        items: [
-            { id: 'manager-leads', path: '/employee/manager-leads', label: 'Leads', icon: <PhoneCall size={S} /> },
-            { id: 'manager-chat', path: '/employee/manager-chat', label: 'Chat Support', icon: <MessageCircle size={S} /> },
-            { id: 'manager-coupons', path: '/employee/manager-coupons', label: 'Coupons', icon: <Ticket size={S} /> },
-            { id: 'manager-banners', path: '/employee/manager-banners', label: 'Banners', icon: <Image size={S} /> },
-            { id: 'manager-notifications', path: '/employee/manager-notifications', label: 'Send Notification', icon: <Megaphone size={S} /> },
-            { id: 'manager-whatsapp', path: '/employee/manager-whatsapp', label: 'WhatsApp Alerts', icon: <MessageCircle size={S} /> },
-            { id: 'manager-referrals', path: '/employee/manager-referrals', label: 'Referral Wallets', icon: <HandCoins size={S} /> },
-        ],
-    },
-    {
-        group: 'team', label: 'Team & Shop', icon: <UserCog size={S} />,
-        items: [
-            { id: 'manager-attendance', path: '/employee/manager-attendance', label: 'My Attendance', icon: <CalendarDays size={S} /> },
-            { id: 'manager-staff', path: '/employee/manager-staff', label: 'Staff Overview', icon: <Users size={S} /> },
-            { id: 'manager-shop', path: '/employee/manager-shop', label: 'Shop Status', icon: <Store size={S} /> },
-            { id: 'manager-slots', path: '/employee/manager-slots', label: 'Booking Slots', icon: <Clock3 size={S} /> },
-            { id: 'manager-services', path: '/employee/manager-services', label: 'Services', icon: <Wrench size={S} /> },
-        ],
-    },
-    { id: 'manager-settings', path: '/employee/manager-settings', label: 'Settings', icon: <Settings size={S} /> },
-];
-
-const DEFAULT_MENU = [
-    { id: 'dashboard', path: '/employee/dashboard', label: 'Dashboard', icon: <Home size={S} /> },
-    { id: 'all-booking', path: '/employee/all-booking', label: 'All Booking', icon: <ShoppingCart size={S} /> },
-    { id: 'referral', path: '/employee/referral', label: 'Referral & Earnings', icon: <HandCoins size={S} /> },
-];
-
-// "manager" keeps the default menu and only gains the Services page.
-const MANAGER_POSITION_MENU = [
-    ...DEFAULT_MENU,
-    { id: 'manager-services', path: '/employee/manager-services', label: 'Services', icon: <Wrench size={S} /> },
-];
 
 const STORAGE_KEY = 'employee-sidebar-open-groups';
 
@@ -97,7 +31,7 @@ const readOpenGroups = () => {
 
 const EmployeeSidebar = ({ children }) => {
     const employee = useSelector((state) => state.employeeAuth.employee);
-    const position = employee?.position;
+    const { permissions, roleName } = useAccess();
 
     const [collapsed, setCollapsed] = useState(false);
     const [isMobile, setIsMobile] = useState(false);
@@ -107,12 +41,7 @@ const EmployeeSidebar = ({ children }) => {
     const location = useLocation();
     const chatUnread = useChatUnreadTotal(); // unread customer messages -> menu glows
 
-    /* ---------- pick menu by role (restriction preserved) ---------- */
-    const menu =
-        position === 'telecaller' ? TELECALLER_MENU
-            : position === 'operational manager' ? MANAGER_MENU
-                : position === 'manager' ? MANAGER_POSITION_MENU
-                    : DEFAULT_MENU;
+    const menu = useMemo(() => menuFor(permissions), [permissions]);
 
     const flatItems = useMemo(
         () => menu.flatMap((e) => (e.group ? e.items : [e])),
@@ -181,7 +110,7 @@ const EmployeeSidebar = ({ children }) => {
                     `}
                 >
                     <span className={`flex-shrink-0 ${isActive ? 'text-secondary' : 'text-gray-300 group-hover:text-primary'}`}>
-                        {item.icon}
+                        <item.icon size={S} />
                     </span>
                     {!isCollapsed && (
                         <span className={`ml-3 font-nunito whitespace-nowrap truncate ${glow ? 'font-bold' : 'font-medium'}`}>{item.label}</span>
@@ -217,7 +146,7 @@ const EmployeeSidebar = ({ children }) => {
                     aria-controls={panelId}
                     className={`flex items-center w-full px-3 py-2 rounded-lg text-sm font-semibold font-nunito transition-colors duration-200 hover:bg-white/10 ${hasActive ? 'text-white' : 'text-gray-300'} ${!isOpen && groupGlow ? 'chat-glow' : ''}`}
                 >
-                    <span className="flex-shrink-0">{g.icon}</span>
+                    <span className="flex-shrink-0"><g.icon size={S} /></span>
                     <span className="ml-3 flex-1 text-left truncate">{g.label}</span>
                     {hasActive && !isOpen && (
                         <span className="mr-2 w-1.5 h-1.5 rounded-full bg-primary" aria-hidden="true" />
@@ -295,7 +224,7 @@ const EmployeeSidebar = ({ children }) => {
                                 <p className="text-sm font-medium font-nunito truncate">
                                     {employee?.firstName} {employee?.lastName}
                                 </p>
-                                <p className="text-xs text-gray-400 uppercase truncate">{position}</p>
+                                <p className="text-xs text-gray-400 uppercase truncate">{roleName}</p>
                             </div>
                         )}
                     </Link>

@@ -36,19 +36,21 @@ import shopGate from "../Middleware/shopGate.js";
 import authUser from "../Middleware/authUser.js";
 import authGeneric from "../Middleware/authGeneric.js";
 import { uploadSingle } from "../Middleware/photoUpload.js";
+import { requirePermission, staffNeeds } from '../Middleware/requirePermission.js';
+import { addJob, getJobStaff, removeJob } from '../Controllers/jobController.js';
 
 const router = express.Router();
 
 // -------------------------------------------------------------------
 // ORDER CREATION
 // -------------------------------------------------------------------
-router.post("/manualorder", createManualOrder);
+router.post("/manualorder", authAdmin, requirePermission('orders.manage'), createManualOrder);
 router.post("/userorder", authUser, shopGate, userOrder);
 
 // -------------------------------------------------------------------
 // ORDER RETRIEVAL
 // -------------------------------------------------------------------
-router.get("/getallorder", getAllBookings);
+router.get("/getallorder", authAdmin, requirePermission('orders.view'), getAllBookings);
 router.get("/getorderbyid/:id", getOrderById);
 router.get('/all', authUser, getOrderByUserId);
 
@@ -120,15 +122,22 @@ router.post('/:id/mark-paid-cod', markPaidCod);
 // -------------------------------------------------------------------
 // ADMIN ASSIGNMENT & STATUS
 // -------------------------------------------------------------------
-router.put("/update/updateMechanic/:id", authAdmin, updateMechanic);
-router.put("/updateDelivery/:id", updateDelivery);
-router.put("/updateVendor/:id", updateVendor);
-router.put("/updateStatus/:id", authGeneric, updateOrderStatus);
+router.put("/update/updateMechanic/:id", authAdmin, requirePermission('orders.manage'), updateMechanic);
+router.put("/updateDelivery/:id", authAdmin, requirePermission('orders.manage'), updateDelivery);
+router.put("/updateVendor/:id", authAdmin, requirePermission('orders.manage'), updateVendor);
+router.put("/updateStatus/:id", authGeneric, staffNeeds('orders.manage', 'orders.assigned'), updateOrderStatus);
 
 //---------------------------------------------------------------------
 // FORCE UPDATE STATUS
 //---------------------------------------------------------------------
-router.put("/force-update-status/:id", authAdmin, forceUpdateOrderStatus);
+router.put("/force-update-status/:id", authAdmin, requirePermission('orders.manage'), forceUpdateOrderStatus);
+// -------------------------------------------------------------------
+// JOBS FOR OTHER STAFF (washer, detailer…)
+// -------------------------------------------------------------------
+router.get('/job-staff', authAdmin, requirePermission('orders.manage'), getJobStaff);
+router.post('/:id/jobs', authAdmin, requirePermission('orders.manage'), addJob);
+router.delete('/:id/jobs/:jobId', authAdmin, requirePermission('orders.manage'), removeJob);
+
 // -------------------------------------------------------------------
 // EMPLOYEE / VENDOR
 // -------------------------------------------------------------------
@@ -141,7 +150,7 @@ router.get("/employee/getorderbyid/:id", getOrderById);
 // -------------------------------------------------------------------
 router.put('/bookings/:id/update-parts', updateItems);
 router.put('/bookings/:id/update-parts-price', updatePartsPrice);
-router.put('/:id/update-order/generate-invoice', updateOrderandGenerateInvoice);
+router.put('/:id/update-order/generate-invoice', authAdmin, requirePermission('orders.manage', 'invoices.manage'), updateOrderandGenerateInvoice);
 router.get('/:id/invoice', getInvoice);
 
 // -------------------------------------------------------------------
@@ -160,7 +169,7 @@ router.put('/cancel/:id', authGeneric, cancelOrder);
  * @body    { preferredDate: 'YYYY-MM-DD', preferredTime: '10:00 AM', reason?: string }
  * @access  Private (authAdmin)
  */
-router.put('/reschedule/:id', authAdmin, rescheduleOrderByAdmin);
+router.put('/reschedule/:id', authAdmin, requirePermission('orders.reschedule'), rescheduleOrderByAdmin);
 
 /**
  * @route   PUT /user-reschedule/:id
@@ -179,7 +188,7 @@ router.get('/by-position', getOrdersByPosition);
 // -------------------------------------------------------------------
 // ANALYTICS
 // -------------------------------------------------------------------
-router.get('/orderstatus/completed-orders', completedOrders);
-router.get('/orderstatus/revenue', completeRevenue);
+router.get('/orderstatus/completed-orders', authAdmin, requirePermission('dashboard.view'), completedOrders);
+router.get('/orderstatus/revenue', authAdmin, requirePermission('dashboard.view'), completeRevenue);
 
 export default router;

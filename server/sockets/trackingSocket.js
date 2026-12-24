@@ -14,12 +14,12 @@
 import jwt from "jsonwebtoken";
 import Admin from "../Models/adminModel.js";
 import Employee from "../Models/employeeModel.js";
+import { accessFor } from "../services/roleService.js";
 import { requestLiveLocation } from "../services/trackingService.js";
 
 let ns = null;
 
-// Same rule as controllers: admins + managers may watch mechanics.
-const WATCHER_POSITIONS = ["manager", "operational manager"];
+// Same rule as the HTTP routes: admins + staff whose role has live tracking.
 
 const verifyWith = (token, secret) => {
     if (!secret) return null;
@@ -42,7 +42,7 @@ async function authenticateWatcher(token) {
     const empDecoded = verifyWith(token, process.env.EMPLOYEE_JWT_SECRET);
     if (empDecoded?.id) {
         const emp = await Employee.findById(empDecoded.id).select("_id position").lean();
-        if (emp && WATCHER_POSITIONS.includes(emp.position)) {
+        if (emp && (await accessFor(emp)).permissions.includes("tracking.view")) {
             return { id: emp._id, type: "employee" };
         }
     }

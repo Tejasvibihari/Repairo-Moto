@@ -14,18 +14,19 @@ import {
     removeCouponFromOrder,
     adminRemoveCouponFromOrder,
 } from '../Controllers/couponController.js';
+import { requirePermission } from '../Middleware/requirePermission.js';
 
 // ─── Admin router — mount at /api/admin/coupons ──────────────────────────────
 export const adminCouponRouter = express.Router();
 
-adminCouponRouter.post('/create', authAdmin, createCoupon);
-adminCouponRouter.get('/all', authAdmin, getAllCoupons);
-adminCouponRouter.get('/:id', authAdmin, getCouponById);
-adminCouponRouter.put('/:id', authAdmin, updateCoupon);
-adminCouponRouter.delete('/:id', authAdmin, deleteCoupon);
-adminCouponRouter.patch('/:id/toggle', authAdmin, toggleCouponStatus);
-adminCouponRouter.get('/:id/usage', authAdmin, getCouponUsageReport);
-adminCouponRouter.delete('/order/:orderId', authAdmin, adminRemoveCouponFromOrder); // remove a coupon from any order (pre-invoice)
+adminCouponRouter.post('/create', authAdmin, requirePermission('coupons.manage'), createCoupon);
+adminCouponRouter.get('/all', authAdmin, requirePermission('coupons.manage'), getAllCoupons);
+adminCouponRouter.get('/:id', authAdmin, requirePermission('coupons.manage'), getCouponById);
+adminCouponRouter.put('/:id', authAdmin, requirePermission('coupons.manage'), updateCoupon);
+adminCouponRouter.delete('/:id', authAdmin, requirePermission('coupons.manage'), deleteCoupon);
+adminCouponRouter.patch('/:id/toggle', authAdmin, requirePermission('coupons.manage'), toggleCouponStatus);
+adminCouponRouter.get('/:id/usage', authAdmin, requirePermission('coupons.manage'), getCouponUsageReport);
+adminCouponRouter.delete('/order/:orderId', authAdmin, requirePermission('coupons.manage', 'orders.manage'), adminRemoveCouponFromOrder); // remove a coupon from any order (pre-invoice)
 
 // ─── User-facing router — mount at /api/coupons ──────────────────────────────
 export const userCouponRouter = express.Router();
