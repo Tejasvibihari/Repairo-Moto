@@ -1,4 +1,5 @@
-
+# Every push to main and every pull request is checked. A push to main (or "Run workflow") that
+# passes is then deployed: API first, then the website. Setup and help: .github/DEPLOYMENT.md
 name: Repairo Moto CI/CD
 
 on:
@@ -13,140 +14,124 @@ permissions:
 
 jobs:
   frontend:
-    name: Frontend lint and build
+    name: Website build
     runs-on: ubuntu-latest
-
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: client
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          version: 9
-          run_install: false
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Install frontend dependencies
-        working-directory: client
-        run: pnpm install --frozen-lockfile
-
-      - name: Lint frontend
-        working-directory: client
+          node-version: 24
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Lint (information only)
         continue-on-error: true
-        run: pnpm run lint
-
-      - name: Build frontend
-        working-directory: client
-        run: pnpm run build
-
-      - name: Upload frontend build
-        uses: actions/upload-artifact@v4
+        run: npm run lint
+      - name: Build
+        env:
+          # Public addresses, built into the website. client/.env is not in git.
+          VITE_API_URL: https://api.repairomoto.in
+          VITE_FRONTEND_URL: https://repairomoto.in
+        run: npm run build
+      - uses: actions/upload-artifact@v4
         with:
-          name: frontend-dist
+          name: website
           path: client/dist/
           if-no-files-found: error
           retention-days: 1
 
   backend:
-    name: Backend validation
+    name: API starts
     runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 9
-          run_install: false
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Install backend dependencies
+    timeout-minutes: 10
+    defaults:
+      run:
         working-directory: server
-        run: pnpm install --frozen-lockfile
-
+    services:
+      mongo:
+        image: mongo:7
+        ports: ["27017:27017"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --omit=dev --no-audit --no-fund
       - name: Check JavaScript syntax
-        working-directory: server
+        run: git ls-files -z '*.js' '*.mjs' | xargs -0 -n1 node --check
+      - name: Start it on an empty database
+        env:
+          PORT: 5000
+          MONGO_URI: mongodb://127.0.0.1:27017/ci
+          JWT_SECRET: ci
+          ADMIN_JWT_SECRET: ci
+          EMPLOYEE_JWT_SECRET: ci
+          VENDOR_JWT_SECRET: ci
+          USER_JWT_SECRET: ci
         run: |
-          find . \
-            -path './node_modules' -prune -o \
-            -path './uploads' -prune -o \
-            -path './private_uploads' -prune -o \
-            -type f -name '*.js' -print0 |
-            xargs -0 -r -n1 node --check
+          node index.js > api.log 2>&1 &
+          for i in $(seq 30); do
+            if curl -fsS http://127.0.0.1:5000/api/health 2>/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat api.log
+          echo "::error::The API did not start"
+          exit 1
 
-  deploy-frontend:
-    name: Deploy frontend to VPS
-    runs-on: ubuntu-latest
+  deploy:
+    name: Deploy
     needs: [frontend, backend]
-
-    # Deploy only after a push to main, never on pull requests.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # one deployment at a time; a running one is never interrupted
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     steps:
-      - name: Download frontend build
-        uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          name: frontend-dist
-          path: dist/
-
-      - name: Configure SSH
+          name: website
+          path: release/client
+      - name: Set up SSH
         env:
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-        run: |
-          set -eu
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/repairo_deploy
-          chmod 600 ~/.ssh/repairo_deploy
-
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/known_hosts
-
-      - name: Test SSH and destination permissions
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
         run: |
-          set -eu
-          ssh \
-            -i ~/.ssh/repairo_deploy \
-            -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
-            'test -w /var/www/repairomoto.in'
-
-      - name: Deploy frontend
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          for name in SSH_KEY KNOWN_HOSTS HOST DEPLOY_USER; do
+            test -n "${!name}" || { echo "::error::Add the DEPLOY_* secrets first (see .github/DEPLOYMENT.md)"; exit 1; }
+          done
+          install -m 700 -d ~/.ssh
+          (umask 077; printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_deploy)
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<CONFIG
+          Host server
+            HostName $HOST
+            HostKeyAlias $HOST
+            User $DEPLOY_USER
+            IdentityFile ~/.ssh/id_deploy
+            IdentitiesOnly yes
+            BatchMode yes
+            StrictHostKeyChecking yes
+            ServerAliveInterval 30
+          CONFIG
+      - name: Deploy
         run: |
-          set -eu
-          rsync -az --delete \
-            -e "ssh -i ~/.ssh/repairo_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes" \
-            dist/ \
-            "$DEPLOY_USER@$DEPLOY_HOST:/var/www/repairomoto.in/"
-
-      - name: Verify deployed frontend
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          git archive HEAD server ':(exclude)server/repairomoto-test-data' ':(exclude)server/import.js' ':(exclude)server/.env.example' | tar -x -C release
+          tar -czf release.tar.gz -C release server client
+          dir=$(ssh server mktemp -d /tmp/repairo-deploy.XXXXXX)
+          scp -q release.tar.gz .github/deploy.sh "server:$dir/"
+          ssh server "bash $dir/deploy.sh $dir/release.tar.gz $GITHUB_SHA; code=\$?; rm -rf $dir; exit \$code"
+      - name: Check the public addresses
         run: |
-          ssh \
-            -i ~/.ssh/repairo_deploy \
-            -o BatchMode=yes \
-            -o StrictHostKeyChecking=yes \
-            "$DEPLOY_USER@$DEPLOY_HOST" \
-            'test -s /var/www/repairomoto.in/index.html'
+          curl -fsS --retry 5 --retry-all-errors -m 15 https://api.repairomoto.in/api/health
+          curl -fsS --retry 5 --retry-all-errors -m 15 -o /dev/null https://repairomoto.in/

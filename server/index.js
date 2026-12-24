@@ -116,6 +116,12 @@ app.use("/api/admin/services", serviceRouter);
 app.use("/api/services", servicePricingRouter);
 app.use("/api/employee/attendance", attendanceRouter);
 app.use("/api/admin/attendance", attendanceAdminRouter);
+// Used by the deployment (.github/deploy.sh) to see that the API and its database connection work
+app.get("/api/health", (req, res) => {
+    const ok = mongoose.connection.readyState === 1;
+    res.status(ok ? 200 : 503).json({ ok });
+});
+
 app.get("/", (req, res) => {
     res.send("Welcome to the Repairo Admin API");
 });

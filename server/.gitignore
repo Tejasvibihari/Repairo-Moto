@@ -2,3 +2,5 @@
 .env
 /uploads
 /private_uploads
+# Real customer data: never commit
+/repairomoto-test-data
