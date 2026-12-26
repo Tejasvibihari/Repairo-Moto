@@ -14,6 +14,7 @@ import ManageEmployee from './pages/dashboard/ManageEmployee';
 import BlogForm from './components/BlogForm';
 import ManageBlog from './pages/dashboard/ManageBlog';
 import ManageVendor from './pages/dashboard/ManageVendor';
+import Inventory from './pages/dashboard/Inventory';
 import AdminSignIn from './pages/auth/AdminSignIn';
 import PrivateRoute from './components/routes/PrivateRoute';
 import ManageQr from './pages/dashboard/ManageQr';
@@ -189,6 +190,14 @@ export default function App() {
             }
           />
           <Route path='/employee/manage-order' element={<Navigate to='/employee/manager-orders' replace />} />
+          <Route
+            path='/employee/inventory'
+            element={
+              <EmployeePrivateRoute>
+                <EmployeeSidebar><Inventory /></EmployeeSidebar>
+              </EmployeePrivateRoute>
+            }
+          />
           <Route
             path='/employee/manage-vendor'
             element={
@@ -403,6 +412,14 @@ export default function App() {
             element={
               <PrivateRoute>
                 <Sidebar><ManageEmployee /></Sidebar>
+              </PrivateRoute>
+            }
+          />
+          <Route
+            path='/inventory'
+            element={
+              <PrivateRoute>
+                <Sidebar><Inventory /></Sidebar>
               </PrivateRoute>
             }
           />

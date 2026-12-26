@@ -1,6 +1,6 @@
 import {
     Bike, BookOpen, Briefcase, CalendarCheck, CalendarDays, Clock3, FilePlus, HandCoins, Home, Image, Map, MapPin,
-    Megaphone, MessageCircle, PhoneCall, QrCode, Receipt, ShoppingCart, Smartphone, Sparkles, Store, Ticket, Truck,
+    Megaphone, MessageCircle, Package, PhoneCall, QrCode, Receipt, ShoppingCart, Smartphone, Sparkles, Store, Ticket, Truck,
     UserCog, UserPlus, Users, Wallet, Wrench,
 } from 'lucide-react';
 
@@ -45,6 +45,7 @@ export const STAFF_MENU = [
     {
         group: 'workshop', label: 'Workshop', icon: Store,
         items: [
+            { id: 'inventory', path: '/employee/inventory', label: 'Parts Inventory', icon: Package, needs: ['inventory.view'] },
             { id: 'manager-shop', path: '/employee/manager-shop', label: 'Shop Status', icon: Store, needs: ['shop.manage'] },
             { id: 'manager-slots', path: '/employee/manager-slots', label: 'Booking Slots', icon: Clock3, needs: ['slots.manage'] },
             { id: 'manager-services', path: '/employee/manager-services', label: 'Services', icon: Wrench, needs: ['services.manage'] },

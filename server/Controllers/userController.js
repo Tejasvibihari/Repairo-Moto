@@ -1,3 +1,4 @@
+import { orderSource, setUsage } from "../services/stockService.js";
 import bcrypt from "bcryptjs";
 import User from "../Models/userModel.js";
 import { generateReferralCode } from "../Utils/generateReferralCode.js";
@@ -762,6 +763,9 @@ export const accountAction = async (req, res) => {
         if (action === 'delete') {
             // Remove related data where appropriate
             await BikeProfile.deleteMany({ user: user._id });
+            // Bookings that will never be finished give their parts back to the inventory
+            const open = await Order.find({ userId: user._id, 'partsUsed.partId': { $exists: true }, status: { $nin: ['Work Completed', 'Invoice Generated', 'Completed', 'Cancelled'] } });
+            for (const order of open) await setUsage(orderSource(order), [], null, 'Customer account deleted');
             await Order.deleteMany({ userId: user._id });
             await Invoice.deleteMany({ userId: user._id });
             await ManualInvoice.deleteMany({ userId: user._id });

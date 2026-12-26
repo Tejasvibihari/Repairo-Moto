@@ -19,7 +19,7 @@ const num = (v) => Number(v) || 0;
 export const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 // Date range on the first of `fields` that has a value (older records miss some dates).
-const dateIn = (start, end, ...fields) => ({
+export const dateIn = (start, end, ...fields) => ({
     $or: fields.map((field, i) => ({
         ...Object.fromEntries(fields.slice(0, i).map((f) => [f, null])),
         [field]: { $gte: start, $lt: end },

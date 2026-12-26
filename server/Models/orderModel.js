@@ -199,6 +199,9 @@ const orderSchema = new mongoose.Schema({
 
     partsUsed: [
         {
+            // Set when the part comes from the inventory (services/stockService.js). What it cost is in PartUse,
+            // never here: customers and vendors can read the order.
+            partId: { type: mongoose.Schema.Types.ObjectId, ref: 'Part', default: undefined },
             partName: { type: String, required: true, trim: true },
             quantity: { type: Number, required: true, min: 1 },
             price: { type: Number, required: true, min: 0 },
@@ -340,6 +343,16 @@ orderSchema.pre('save', function (next) {
 orderSchema.pre('save', function (next) {
     this.$locals.statusChanged = !this.isNew && this.isModified('status');
     next();
+});
+// Cancelling gives the parts back to the inventory, on every path that cancels. Awaited, so the stock is right
+// before the answer is sent; a problem here must not undo the status change.
+orderSchema.post('save', async function (doc) {
+    if (!doc.$locals?.statusChanged) return;
+    try {
+        await (await import('../services/stockService.js')).onOrderStatusChanged(doc);
+    } catch (err) {
+        console.error('[order→stock] sync failed:', err.message);
+    }
 });
 orderSchema.post('save', function (doc) {
     if (!doc.$locals?.statusChanged) return;

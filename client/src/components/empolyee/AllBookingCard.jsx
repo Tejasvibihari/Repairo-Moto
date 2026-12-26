@@ -4,6 +4,7 @@ import axiosClient from '../../service/axiosClient';
 import { Link } from 'react-router-dom';
 import { customerMapUrl } from '../../utils/orderHelpers';
 import { errorMessage } from '../../utils/errorMessage';
+import PartNameInput from '../inventory/PartNameInput';
 
 const BILLED = ['Invoice Generated', 'Completed'];
 
@@ -43,9 +44,10 @@ export default function AllBookingCard({ booking, onSaveParts }) {
         const initialParts = (booking.partsUsed && booking.partsUsed.length > 0)
             ? booking.partsUsed.map(part => ({
                 partName: part.partName || part.name || '',
+                partId: part.partId || null,
                 quantity: parseInt(part.quantity) || 1
             }))
-            : [{ partName: '', quantity: 1 }];
+            : [{ partName: '', partId: null, quantity: 1 }];
 
         setParts(initialParts);
         setSaveError('');
@@ -58,8 +60,10 @@ export default function AllBookingCard({ booking, onSaveParts }) {
         setParts(updatedParts);
     };
 
+    const patchPart = (index, change) => setParts((list) => list.map((p, i) => (i === index ? { ...p, ...change } : p)));
+
     const addPartInput = () => {
-        setParts([...parts, { partName: '', quantity: 1 }]);
+        setParts([...parts, { partName: '', partId: null, quantity: 1 }]);
     };
 
     const removePartInput = (index) => {
@@ -214,12 +218,13 @@ export default function AllBookingCard({ booking, onSaveParts }) {
                         <div className="space-y-3 mb-4">
                             {parts.map((part, index) => (
                                 <div key={`part-${index}`} className="flex items-center gap-2">
-                                    <input
-                                        type="text"
+                                    <PartNameInput
                                         value={part.partName}
-                                        onChange={(e) => updatePartInput(index, 'partName', e.target.value)}
-                                        placeholder="Part name"
-                                        className="flex-1 border border-gray-300 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                                        partId={part.partId}
+                                        bike={{ brand: booking.selectedBrand, model: /^other$/i.test(booking.selectedModel || '') ? booking.modelName : booking.selectedModel }}
+                                        onChange={(partName) => patchPart(index, { partName, partId: null })}
+                                        onPick={(p) => patchPart(index, { partName: p.name, partId: p._id })}
+                                        className="w-full border border-gray-300 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500"
                                     />
                                     <input
                                         type="number"

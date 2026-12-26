@@ -1,10 +1,12 @@
 import Counter from '../Models/counterModel.js';
 import Order from '../Models/orderModel.js';
 import Invoice from '../Models/invoiceModel.js';
+import PartPurchase from '../Models/partPurchaseModel.js';
 
 const KINDS = {
     order: { prefix: 'ORD', Model: Order, field: 'orderId' },
     invoice: { prefix: 'INV', Model: Invoice, field: 'invoiceNumber' },
+    purchase: { prefix: 'PUR', Model: PartPurchase, field: 'number' },
 };
 
 /**

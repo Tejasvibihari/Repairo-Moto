@@ -27,6 +27,14 @@ export const PERMISSION_GROUPS = [
         ],
     },
     {
+        group: 'Parts inventory',
+        items: [
+            { key: 'inventory.view', label: 'See parts stock', hint: 'Which parts are there, how many, where, and the selling price. Not what they cost.' },
+            { key: 'inventory.manage', label: 'Manage parts and purchases', hint: 'Add parts, record what was bought from vendors, vendor discounts and stock corrections. Sees purchase prices.', implies: ['inventory.view'] },
+            { key: 'inventory.profit', label: 'Parts profit report', hint: 'What parts cost, what customers paid and the profit.', implies: ['inventory.view'] },
+        ],
+    },
+    {
         group: 'Customers',
         items: [
             { key: 'leads.own', label: 'Own leads', hint: 'Add leads and follow up the ones they created.' },
@@ -79,6 +87,7 @@ const MANAGER = [
     'coupons.manage', 'banners.manage', 'notifications.send', 'whatsapp.manage',
     'shop.manage', 'slots.manage', 'services.manage', 'brands.manage',
     'staff.overview', 'settings.manage',
+    'inventory.view', 'inventory.manage',   // the profit report is given by the admin, role by role
 ];
 
 // What the roles could do before roles became editable.

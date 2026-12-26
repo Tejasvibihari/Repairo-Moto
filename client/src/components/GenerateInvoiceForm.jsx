@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import axiosClient from '../service/axiosClient';
 import AlertSnackBar from './ui/AlertSnackBar';
+import PartNameInput from './inventory/PartNameInput';
 import { COMPANY } from '../utils/invoiceHtml';
 import { formUnitPrice, toFormDiscount } from '../utils/orderHelpers';
 
@@ -53,6 +54,7 @@ const GenerateInvoiceForm = () => {
                 const parts = data.partsUsed?.map(part => ({
                     type: 'part',
                     name: part.partName,
+                    partId: part.partId || null,
                     quantity: part.quantity,
                     price: part.price,
                     ...toFormDiscount(part)
@@ -141,12 +143,15 @@ const GenerateInvoiceForm = () => {
         setPartsAndServices(updatedItems);
     };
 
+    const patchItem = (index, change) => setPartsAndServices((items) => items.map((item, i) => (i === index ? { ...item, ...change } : item)));
+
     const addItem = (type) => {
         setPartsAndServices([
             ...partsAndServices,
             {
                 type,
                 name: '',
+                partId: null,
                 quantity: 1,
                 price: 0,
                 discountPrice: 0,
@@ -450,13 +455,24 @@ const GenerateInvoiceForm = () => {
                                                         </select>
                                                     </td>
                                                     <td className="p-3 border-b border-gray-200">
-                                                        <input
-                                                            type="text"
-                                                            value={item.name}
-                                                            onChange={(e) => handleItemChange(index, 'name', e.target.value)}
-                                                            className="w-full p-2 border border-gray-300 rounded-lg focus:ring-primary focus:border-primary"
-                                                            placeholder={item.type === 'part' ? "Part name" : "Service description"}
-                                                        />
+                                                        {item.type === 'part' ? (
+                                                            <PartNameInput
+                                                                value={item.name}
+                                                                partId={item.partId}
+                                                                bike={{ brand: orderData.selectedBrand, model: /^other$/i.test(orderData.selectedModel || '') ? orderData.modelName : orderData.selectedModel }}
+                                                                onChange={(name) => patchItem(index, { name, partId: null })}
+                                                                onPick={(p) => patchItem(index, { name: p.name, partId: p._id, price: p.sellPrice })}
+                                                                className="w-full p-2 border border-gray-300 rounded-lg focus:ring-primary focus:border-primary"
+                                                            />
+                                                        ) : (
+                                                            <input
+                                                                type="text"
+                                                                value={item.name}
+                                                                onChange={(e) => handleItemChange(index, 'name', e.target.value)}
+                                                                className="w-full p-2 border border-gray-300 rounded-lg focus:ring-primary focus:border-primary"
+                                                                placeholder="Service description"
+                                                            />
+                                                        )}
                                                     </td>
                                                     <td className="p-3 border-b border-gray-200">
                                                         <input

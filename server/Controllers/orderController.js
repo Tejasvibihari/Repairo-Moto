@@ -33,6 +33,7 @@ import { buildEstimatedCost } from "../Utils/estimatedCost.js";
 import { nextNumber } from "../Utils/serialNumber.js";
 import { gstInside, invoiceLines, lineDiscount, num, withLinePrices } from "../Utils/itemPrice.js";
 import { localNumber } from "../Utils/phone.js";
+import { linkLines, orderSource, saveWithStock } from "../services/stockService.js";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const deleteUploadedFile = (filePath) => {
@@ -1395,8 +1396,8 @@ export const updateOrderandGenerateInvoice = async (req, res) => {
         }
 
         // 5. Process parts and services
-        const partsUsed = partsAndServices
-            .filter(item => item.type === 'part')
+        const sentParts = partsAndServices.filter(item => item.type === 'part');
+        const partsUsed = await linkLines(sentParts
             .map(item => {
                 if (!item.name || item.quantity == null || item.price == null) {
                     throw new Error(`Invalid part entry: name, quantity, and price are required.`);
@@ -1407,7 +1408,7 @@ export const updateOrderandGenerateInvoice = async (req, res) => {
                     price: Number(item.price),
                     ...lineDiscount(item, { amountOnly: true }),
                 };
-            });
+            }), sentParts, order.partsUsed);
 
         const serviceProvided = partsAndServices
             .filter(item => item.type === 'service')
@@ -1527,12 +1528,12 @@ export const updateOrderandGenerateInvoice = async (req, res) => {
             updatedFields.gstInvoice = { requested: false };
         }
 
-        // 7. Update the order
-        const updatedOrder = await Order.findByIdAndUpdate(
+        // 7. Update the order. What is billed is what was used: the stock follows, unused parts stay in it.
+        const updatedOrder = await saveWithStock(orderSource(order), partsUsed, actorFromReq(req), () => Order.findByIdAndUpdate(
             id,
             { $set: updatedFields },
             { new: true, runValidators: true }
-        );
+        ));
 
         if (!updatedOrder) {
             return res.status(500).json({
@@ -1583,6 +1584,7 @@ export const updateOrderandGenerateInvoice = async (req, res) => {
         });
 
     } catch (error) {
+        if (error.isStockError) return res.status(error.status).json({ success: false, message: error.message });
         console.error('Error generating invoice:', error);
 
         if (error.message && error.message.includes('Invalid')) {
@@ -1801,12 +1803,15 @@ export const updateItems = async (req, res) => {
             const line = { price: num(src.price), quantity, discountPrice: src.discountPrice, discountType: src.discountType };
             return { [key]: name, quantity, price: line.price, ...lineDiscount(line) };
         });
-        if (Array.isArray(partsUsed)) order.partsUsed = clean(partsUsed, 'partName', order.partsUsed);
+        if (Array.isArray(partsUsed)) {
+            order.partsUsed = await linkLines(clean(partsUsed, 'partName', order.partsUsed), partsUsed, order.partsUsed);
+        }
         if (Array.isArray(serviceProvided)) order.serviceProvided = clean(serviceProvided, 'serviceName', order.serviceProvided);
 
-        await order.save();
+        await saveWithStock(orderSource(order), order.partsUsed, actorFromReq(req), () => order.save());
         res.status(200).json({ message: 'Items updated successfully', order });
     } catch (error) {
+        if (error.isStockError) return res.status(error.status).json({ message: error.message });
         console.error('Error updating items:', error);
         res.status(500).json({ message: 'Server error while updating items' });
     }
@@ -1830,19 +1835,28 @@ export const updatePartsPrice = async (req, res) => {
             ...lineDiscount(part),
         }));
 
-        // The bill is final; until then the customer's part prices follow the vendor's.
-        if (!['Invoice Generated', 'Completed'].includes(order.status)) {
-            order.partsUsed = vendorParts.map(({ partName, quantity, price }) => {
-                const had = order.partsUsed.find((p) => p.partName === partName);
+        const vendorOrder = await VendorOrder.findOne({ orderId: order._id }) || new VendorOrder({ orderId: order._id });
+
+        // The bill is final; until then the customer's part prices follow the vendor's. Parts from the inventory
+        // keep their own price, and parts the mechanic added after the vendor's first price list are not lost.
+        if (!['Invoice Generated', 'Completed', 'Cancelled'].includes(order.status)) {
+            const named = (list, name) => list.find((p) => p.partName === name);
+            const kept = order.partsUsed.map((line) => {
+                const priced = line.partId ? null : named(vendorParts, line.partName);
+                if (!priced) return line;
+                const { partName, quantity, price } = priced;
                 return {
                     partName, quantity, price,
-                    ...lineDiscount({ price, quantity, discountPrice: had?.discountPrice, discountType: had?.discountType }),
+                    ...lineDiscount({ price, quantity, discountPrice: line.discountPrice, discountType: line.discountType }),
                 };
             });
+            const added = vendorParts
+                .filter((p) => !named(order.partsUsed, p.partName) && !named(vendorOrder.partsUsed, p.partName))
+                .map(({ partName, quantity, price }) => ({ partName, quantity, price, ...lineDiscount({ price, quantity }) }));
+            order.partsUsed = [...kept, ...added];
             await order.save();
         }
 
-        const vendorOrder = await VendorOrder.findOne({ orderId: order._id }) || new VendorOrder({ orderId: order._id });
         vendorOrder.set({
             partsUsed: vendorParts,
             pricing,

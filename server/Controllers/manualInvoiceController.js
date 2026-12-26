@@ -2,6 +2,11 @@ import ManualInvoice from '../Models/manualInvoiceModel.js';
 import Lead from '../Models/leadModel.js';
 import Employee from '../Models/employeeModel.js';
 import { clientOf } from '../Utils/channel.js';
+import { actorFromReq } from '../services/notificationService.js';
+import { checkUsage, invoiceSource, linkLines, saveWithStock, setUsage } from '../services/stockService.js';
+
+// A draft or cancelled bill does not use parts.
+const stockLines = (invoice) => (['paid', 'unpaid'].includes(invoice.status) ? invoice.partsUsed : []);
 
 // A lead that has an invoice generated for it is a finished job, so its status becomes
 // 'completed'. 'direct_booking' leads keep that status (it says how the job came in).
@@ -250,13 +255,14 @@ export const createManualInvoice = async (req, res) => {
         }
 
         // 4. Create invoice
+        if (Array.isArray(invoiceData.partsUsed)) invoiceData.partsUsed = await linkLines(invoiceData.partsUsed, invoiceData.partsUsed);
         const invoice = new ManualInvoice({
             ...invoiceData,
             ...readMechanics(invoiceData),
             channel: `staff_${clientOf(req)}`,
             createdBy: { id: req.user._id, name: req.user.leadBy },
         });
-        await invoice.save();
+        await saveWithStock(invoiceSource(invoice), stockLines(invoice), actorFromReq(req), () => invoice.save());
 
         // 5. If invoice is linked to a lead, update lead record to reflect booking
         if (lead) {
@@ -276,6 +282,7 @@ export const createManualInvoice = async (req, res) => {
 
         res.status(201).json({ success: true, data: invoice });
     } catch (error) {
+        if (error.isStockError) return res.status(error.status).json({ message: error.message });
         if (error.code === 11000) {
             return res.status(409).json({ message: 'Invoice number already exists' });
         }
@@ -305,6 +312,9 @@ export const updateManualInvoice = async (req, res) => {
         }
 
         Object.assign(updates, readMechanics(req.body, invoice.mechanics));
+        if (Array.isArray(updates.partsUsed)) {
+            updates.partsUsed = await linkLines(updates.partsUsed, updates.partsUsed, invoice.partsUsed);
+        }
 
         // ─────────────────────────────────────────────
         // 2. Prevent duplicate invoice number
@@ -387,6 +397,11 @@ export const updateManualInvoice = async (req, res) => {
         if (paidOn && updates.paymentDetails && (updates.status || 'paid') === 'paid') {
             updates.paymentDetails = { ...updates.paymentDetails, paymentDate: paidOn };
         }
+
+        // Before any lead is changed: is there enough stock for the new parts list?
+        await checkUsage(invoiceSource(invoice), stockLines({
+            status: updates.status || invoice.status, partsUsed: updates.partsUsed || invoice.partsUsed,
+        }));
 
         // ─────────────────────────────────────────────
         // 4. Lead association handling
@@ -540,7 +555,7 @@ export const updateManualInvoice = async (req, res) => {
             invoice[key] = updates[key];
         });
 
-        await invoice.save();
+        await saveWithStock(invoiceSource(invoice), stockLines(invoice), actorFromReq(req), () => invoice.save());
 
         // 6. If invoice is associated with a lead, ensure lead reflects invoice status
         try {
@@ -582,6 +597,7 @@ export const updateManualInvoice = async (req, res) => {
         });
 
     } catch (error) {
+        if (error.isStockError) return res.status(error.status).json({ success: false, message: error.message });
         console.error(
             'Update Manual Invoice Error:',
             error
@@ -631,7 +647,8 @@ export const deleteManualInvoice = async (req, res) => {
             await linkedLead.save();
         }
 
-        // 3. Delete invoice
+        // 3. Delete invoice; its parts go back to the inventory
+        await setUsage(invoiceSource(invoice), [], actorFromReq(req), 'Invoice deleted');
         await ManualInvoice.findByIdAndDelete(id);
 
         return res.status(200).json({

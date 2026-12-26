@@ -4,6 +4,7 @@ import { LoaderCircle, Search, X } from 'lucide-react';
 import { effectiveUnitPrice, formatMoney, toNumber } from '../../service/manualInvoiceApi';
 import { fetchServicesPage, formatDuration } from '../../service/serviceApi';
 import { htmlToLine } from '../../utils/richText';
+import PartNameInput from '../inventory/PartNameInput';
 
 /**
  * Add / edit a single part or service line on a manual invoice.
@@ -30,6 +31,7 @@ export default function LineItemDialog({
     const label = type === 'part' ? 'Part' : 'Service';
 
     const [name, setName] = useState('');
+    const [partId, setPartId] = useState(null);              // set when the part comes from the inventory
     const [quantity, setQuantity] = useState('1');
     const [price, setPrice] = useState('');
     const [discountPrice, setDiscountPrice] = useState('');
@@ -148,12 +150,14 @@ export default function LineItemDialog({
         if (!open) return;
         if (editItem) {
             setName(editItem[nameKey] || '');
+            setPartId(editItem.partId || null);
             setQuantity(String(editItem.quantity ?? 1));
             setPrice(String(editItem.price ?? ''));
             setDiscountPrice(editItem.discountPrice ? String(editItem.discountPrice) : '');
             setDiscountType(editItem.discountType || 'flat');
         } else {
             setName('');
+            setPartId(null);
             setQuantity('1');
             setPrice('');
             setDiscountPrice('');
@@ -207,6 +211,7 @@ export default function LineItemDialog({
         }
         onSave({
             [nameKey]: name.trim(),
+            ...(type === 'part' && { partId }),
             quantity: toNumber(quantity) || 1,
             price: toNumber(price),
             discountPrice: toNumber(discountPrice),
@@ -328,12 +333,24 @@ export default function LineItemDialog({
                     {showNameInput && (
                         <div>
                             <label className="block text-sm text-gray-600 mb-1">{label} Name</label>
-                            <input
-                                value={name}
-                                onChange={(e) => setName(e.target.value)}
-                                placeholder={type === 'part' ? 'e.g. Brake Pad Set' : 'e.g. General Service'}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-amber-500 focus:border-amber-500"
-                            />
+                            {type === 'part' ? (
+                                <PartNameInput
+                                    value={name}
+                                    partId={partId}
+                                    bike={{ brand: vehicle?.brand, model: vehicle?.model || vehicle?.modelName }}
+                                    onChange={(text) => { setName(text); setPartId(null); }}
+                                    onPick={(p) => { setName(p.name); setPartId(p._id); if (p.sellPrice) setPrice(String(p.sellPrice)); }}
+                                    placeholder="e.g. Brake Pad Set"
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-amber-500 focus:border-amber-500"
+                                />
+                            ) : (
+                                <input
+                                    value={name}
+                                    onChange={(e) => setName(e.target.value)}
+                                    placeholder="e.g. General Service"
+                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-amber-500 focus:border-amber-500"
+                                />
+                            )}
                         </div>
                     )}
 

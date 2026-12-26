@@ -79,6 +79,7 @@ const manualInvoiceSchema = new mongoose.Schema(
         // ─── Service & Parts ──────────────────────────────────────────────────
         partsUsed: [
             {
+                partId: { type: mongoose.Schema.Types.ObjectId, ref: 'Part', default: undefined }, // from the inventory
                 partName: { type: String, trim: true },
                 quantity: { type: Number, min: 1 },
                 price: { type: Number, min: 0 },

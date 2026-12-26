@@ -70,6 +70,9 @@ const vendorSchema = new mongoose.Schema({
     gstNo: {
         type: String
     },
+    // Tie-up: percent this vendor takes off the normal price (MRP) of parts for Repairo Moto.
+    // Hidden from every normal query, because all staff can load the vendor list.
+    partsDiscount: { type: Number, min: 0, max: 100, default: 0, select: false },
     profileImage: {
         type: String
     },

@@ -15,6 +15,7 @@ import SelectVendorDialog from './ui/SelectVendorDialog';
 import { Link, useLocation } from 'react-router-dom';
 import useAccess from '../hooks/useAccess';
 import OrderJobs from './OrderJobs';
+import OrderPartsCard from './inventory/OrderPartsCard';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
@@ -469,19 +470,7 @@ export default function JobAsssignForm({ id }) {
                                 {activeSection === 'vendor' && (
                                     <div className="space-y-6">
                                         <div className="grid md:grid-cols-2 gap-6">
-                                            <div className="bg-gray-50 rounded-xl p-5">
-                                                <h3 className="text-sm font-semibold text-gray-700 flex items-center gap-2 mb-4"><Package size={18} /> Parts Used</h3>
-                                                {orderById.partsUsed?.length > 0 ? (
-                                                    <div className="space-y-2">
-                                                        {orderById.partsUsed.map((part, idx) => (
-                                                            <div key={idx} className="flex justify-between items-center p-2 bg-white rounded-lg border">
-                                                                <span className="font-medium">{part.partName}</span>
-                                                                <div className="flex gap-2 text-sm"><span className="text-blue-600">Qty: {part.quantity}</span><span className="text-green-600">₹{part.price}</span></div>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                ) : <p className="text-gray-400 text-center py-4">No parts recorded</p>}
-                                            </div>
+                                            <OrderPartsCard order={{ ...orderById, status: savedStatus || orderById.status }} onChanged={() => setRefreshTrigger((prev) => prev + 1)} />
                                             <div className="space-y-6">
                                                 <div className="bg-amber-50 rounded-xl p-5 border border-amber-100">
                                                     <h3 className="font-semibold text-gray-800 flex items-center gap-2"><Store size={18} /> Vendor</h3>
