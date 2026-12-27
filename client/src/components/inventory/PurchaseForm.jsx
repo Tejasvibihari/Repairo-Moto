@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import { inventoryApi, tieUpPrice } from '../../service/inventoryApi';
+import { inventoryApi, partOfLine, tieUpPrice } from '../../service/inventoryApi';
 import { apiError } from '../../service/adminOperationsApi';
 import { istToday } from '../../utils/istDate';
 import PartNameInput from './PartNameInput';
@@ -34,8 +34,8 @@ export default function PurchaseForm({ order: info, onClose, onSaved }) {
     // The tie-up price is filled in for lines where nobody typed a price
     const priced = (line, forVendor = vendor) => {
         if (line.typedCost) return line;
-        const cost = tieUpPrice({ part: catalog.find((p) => p._id === line.partId), vendor: forVendor, mrp: line.mrp });
-        return cost === null ? line : { ...line, cost, auto: true };
+        const cost = tieUpPrice({ part: partOfLine(catalog, line), vendor: forVendor, mrp: line.mrp });
+        return cost === null ? (line.auto ? { ...line, cost: '', auto: false } : line) : { ...line, cost, auto: true };
     };
     const patch = (key, change) => setLines((list) => list.map((l) => (l.key === key ? priced({ ...l, ...change }) : l)));
     useEffect(() => {
@@ -46,7 +46,7 @@ export default function PurchaseForm({ order: info, onClose, onSaved }) {
 
     const totals = useMemo(() => lines.reduce((t, l) => {
         const q = Number(l.quantity) || 0, cost = Number(l.cost) || 0;
-        return { cost: t.cost + q * cost, mrp: t.mrp + q * Math.max(Number(l.mrp) || 0, cost) };
+        return { cost: t.cost + q * cost, mrp: t.mrp + q * (Number(l.mrp) || cost) };
     }, { cost: 0, mrp: 0 }), [lines]);
 
     const save = async (e) => {
@@ -84,7 +84,10 @@ export default function PurchaseForm({ order: info, onClose, onSaved }) {
 
                 <div className="space-y-3">
                     {lines.map((l, i) => {
-                        const kept = (Number(l.quantity) || 0) - (Number(l.useQty) || 0);
+                        const kept = Math.round(((Number(l.quantity) || 0) - (Number(l.useQty) || 0)) * 1000) / 1000;
+                        const known = partOfLine(catalog, l);
+                        const mrp = Number(l.mrp) || known?.sellPrice || 0;
+                        const loss = mrp > 0 && Number(l.cost) > mrp;
                         return (
                             <div key={l.key} className="rounded-xl border border-black/10 p-3">
                                 <div className="flex items-start gap-2">
@@ -96,11 +99,12 @@ export default function PurchaseForm({ order: info, onClose, onSaved }) {
                                     {lines.length > 1 && <button type="button" onClick={() => setLines(lines.filter((x) => x.key !== l.key))} aria-label={`Remove part ${i + 1}`} className="rounded-lg p-2 text-red-600 hover:bg-red-50"><Trash2 size={16} /></button>}
                                 </div>
                                 <div className={`mt-3 grid grid-cols-2 gap-3 ${order ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
-                                    <Field label="Bought"><input type="number" required min="0.001" step="any" value={l.quantity} onChange={(e) => patch(l.key, { quantity: e.target.value, ...(order && Number(l.useQty) === Number(l.quantity) && { useQty: e.target.value }) })} className={field} /></Field>
-                                    {order && <Field label="Used on this bike" hint={kept > 0 ? `${kept} stays in stock` : ''}><input type="number" required min="0" step="any" max={l.quantity} value={l.useQty} onChange={(e) => patch(l.key, { useQty: e.target.value })} className={field} /></Field>}
-                                    <Field label="MRP of one" hint="Price for the customer"><input type="number" min="0" step="0.01" value={l.mrp} onChange={(e) => patch(l.key, { mrp: e.target.value })} className={field} /></Field>
-                                    <Field label="Our price for one" hint={l.auto && !l.typedCost ? 'From the vendor tie-up' : 'What you pay the vendor'}><input type="number" required min="0" step="0.01" value={l.cost} onChange={(e) => patch(l.key, { cost: e.target.value, typedCost: true })} className={field} /></Field>
+                                    <Field label="Bought"><input type="number" required min="0.001" step="any" value={l.quantity} onChange={(e) => patch(l.key, { quantity: e.target.value })} className={field} /></Field>
+                                    {order && <Field label="Used on this bike" hint={kept > 0 ? `${kept} stays in stock` : 'Not used? Enter 0'}><input type="number" required min="0" step="any" max={l.quantity} value={l.useQty} onChange={(e) => patch(l.key, { useQty: e.target.value })} className={field} /></Field>}
+                                    <Field label="MRP of one" hint="Price for the customer"><input type="number" required={!known?.sellPrice} min="0" step="0.01" placeholder={known?.sellPrice ? String(known.sellPrice) : ''} value={l.mrp} onChange={(e) => patch(l.key, { mrp: e.target.value })} className={field} /></Field>
+                                    <Field label="Our price for one" hint={l.auto && !l.typedCost ? 'From the vendor tie-up' : 'What you pay the vendor'}><input type="number" required min="0" step="0.01" value={l.cost} onChange={(e) => patch(l.key, { cost: e.target.value, typedCost: e.target.value !== '' })} className={field} /></Field>
                                 </div>
+                                {loss && <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Our price is higher than the MRP. You lose {rupees(Number(l.cost) - mrp)} on each one. Please check both prices.</p>}
                             </div>
                         );
                     })}

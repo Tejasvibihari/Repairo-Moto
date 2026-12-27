@@ -8,7 +8,7 @@ import { Select, Stat, control } from '../analytics/ui';
 import { CountForm, PartForm, PartHistory } from './PartForms';
 import { ErrorText, Pager, plainBtn, primaryBtn, rupees, td, th } from './ui';
 
-const STATUS = [['all', 'All parts'], ['in', 'In stock'], ['low', 'Running low'], ['out', 'Out of stock'], ['removed', 'Removed']].map(([value, label]) => ({ value, label }));
+const STATUS = [['all', 'All parts'], ['in', 'In stock'], ['low', 'Running low'], ['out', 'Out of stock'], ['removed', 'Deleted']].map(([value, label]) => ({ value, label }));
 
 const exportExcel = async (params) => {
     const rows = [];
@@ -34,6 +34,8 @@ export default function StockTab({ canManage, version, onDone }) {
     const [open, setOpen] = useState(null);   // { form: 'edit' | 'count' | 'history' | 'remove', part }
     const [error, setError] = useState('');
 
+    const [vendors, setVendors] = useState([]);
+    useEffect(() => { if (canManage) inventoryApi.vendors().then(setVendors).catch(() => setVendors([])); }, [canManage]);
     useEffect(() => { fetchBrands().then(setBrands).catch(() => setBrands([])); }, []);
     useEffect(() => {
         const t = setTimeout(() => setQuery((s) => (s.q === typed.trim() ? s : { ...s, q: typed.trim(), page: 1 })), 300);
@@ -77,15 +79,15 @@ export default function StockTab({ canManage, version, onDone }) {
             )}
             {data?.parts.length > 0 && (
                 <div className="relative overflow-x-auto rounded-2xl border border-black/[0.08] bg-white">
-                    <table className="w-full min-w-[820px] text-sm">
-                        <thead className="bg-[#f7f7f7] text-[#525252]"><tr><th className={th}>Part</th><th className={th}>Fits</th><th className={th}>Shelf</th><th className={`${th} text-right`}>In stock</th><th className={`${th} text-right`}>MRP</th>{seesCost && <th className={`${th} text-right`}>Average cost</th>}<th className={th}><span className="sr-only">Actions</span></th></tr></thead>
+                    <table className="w-full min-w-[940px] text-sm">
+                        <thead className="bg-[#f7f7f7] text-[#525252]"><tr><th className={th}>Part</th><th className={th}>Fits</th><th className={th}>Shelf</th><th className={`${th} text-right`}>In stock</th><th className={`${th} text-right`}>MRP</th>{seesCost && <><th className={`${th} text-right`}>Average price paid</th><th className={`${th} text-right`}>Agreed vendor price</th></>}<th className={th}><span className="sr-only">Actions</span></th></tr></thead>
                         <tbody className="divide-y divide-black/[0.06]">
                             {data.parts.map((p) => {
                                 const low = p.minStock > 0 && p.quantity <= p.minStock;
                                 const buttons = [
                                     ['History', <History size={16} />, () => setOpen({ form: 'history', part: p })],
                                     ...(canManage && p.isActive ? [['Correct stock', <ClipboardCheck size={16} />, () => setOpen({ form: 'count', part: p })], ['Edit', <Pencil size={16} />, () => setOpen({ form: 'edit', part: p })]] : []),
-                                    ...(canManage && p.isActive && !p.quantity ? [['Remove', <Trash2 size={16} />, () => setOpen({ form: 'remove', part: p })]] : []),
+                                    ...(canManage && p.isActive ? [['Delete', <Trash2 size={16} />, () => setOpen({ form: 'remove', part: p })]] : []),
                                     ...(canManage && !p.isActive ? [['Bring back', <RotateCcw size={16} />, () => act(() => inventoryApi.savePart(p._id, { isActive: true }))]] : []),
                                 ];
                                 return (
@@ -95,7 +97,7 @@ export default function StockTab({ canManage, version, onDone }) {
                                         <td className={`${td} text-[#525252]`}>{p.location || '-'}</td>
                                         <td className={`${td} text-right tabular-nums`}><span className="font-semibold">{p.quantity}</span> {p.unit}{(!p.quantity || low) && <span className={`block text-xs font-medium ${p.quantity ? 'text-amber-800' : 'text-red-700'}`}>{p.quantity ? 'Running low' : 'Out of stock'}</span>}</td>
                                         <td className={`${td} text-right tabular-nums`}>{rupees(p.sellPrice)}</td>
-                                        {seesCost && <td className={`${td} text-right tabular-nums`}>{rupees(p.avgCost)}</td>}
+                                        {seesCost && <><td className={`${td} text-right tabular-nums`}>{rupees(p.avgCost)}</td><td className={`${td} text-right tabular-nums`}>{p.vendorRates?.length ? p.vendorRates.map((r) => <span key={r.vendorId} className="block">{rupees(r.price)}<span className="block text-xs text-[#666]">{vendors.find((v) => v._id === r.vendorId)?.name}</span></span>) : '-'}</td></>}
                                         <td className={`${td} whitespace-nowrap text-right`}>{buttons.map(([label, icon, onClick]) => <button key={label} type="button" title={label} aria-label={`${label}: ${p.name}`} onClick={onClick} className="rounded-lg p-2 text-[#525252] hover:bg-[#f0f0f0]">{icon}</button>)}</td>
                                     </tr>
                                 );
@@ -108,7 +110,7 @@ export default function StockTab({ canManage, version, onDone }) {
             {open?.form === 'edit' && <PartForm part={open.part} onClose={() => setOpen(null)} onSaved={done} />}
             {open?.form === 'count' && <CountForm part={open.part} onClose={() => setOpen(null)} onSaved={done} />}
             {open?.form === 'history' && <PartHistory part={open.part} onClose={() => setOpen(null)} />}
-            <ConfirmationModal isOpen={open?.form === 'remove'} title="Remove this part?" message={`${open?.part?.name} is hidden from the stock list. Old bills and reports keep it.`} confirmText="Remove" onCancel={() => setOpen(null)} onConfirm={() => act(() => inventoryApi.removePart(open.part._id))} />
+            <ConfirmationModal isOpen={open?.form === 'remove'} title="Delete this part?" message={`${open?.part?.quantity ? `${open.part.quantity} ${open.part.unit} of ${open.part.name} are still in stock${open.part.stockValue !== undefined ? `, worth ${rupees(open.part.stockValue)}` : ""}. They are written off and shown apart in the profit report. ` : `${open?.part?.name} leaves the stock list. `}Old bills and reports keep it.`} confirmText={open?.part?.quantity ? "Write off and delete" : "Delete"} cancelText="Keep it" isDangerous onCancel={() => setOpen(null)} onConfirm={() => act(() => inventoryApi.removePart(open.part._id, open.part.quantity > 0))} />
         </div>
     );
 }

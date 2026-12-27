@@ -42,7 +42,7 @@ Mechanics need no new permission: they can choose parts from stock on their own 
 3. Choose the vendor. Not in the list? Choose *Another shop* and type its name.
 4. For every part enter:
    - **Bought**: how many you bought
-   - **Used on this bike**: how many go on this bike
+   - **Used on this bike**: how many go on this bike. **Bought but not used? Enter 0.** The part goes into your stock and the customer does not pay for it.
    - **MRP of one**: the price the customer pays
    - **Our price for one**: what you pay the vendor. It is filled in from the tie-up discount; change it if the bill says something else.
 5. Save.
@@ -52,7 +52,7 @@ Mechanics need no new permission: they can choose parts from stock on their own 
 
 If the vendor already entered prices for this order in the vendor panel, the form is filled in from that list.
 
-You can also record the purchase **after** the bill is made. The bill does not change; the system only learns what the part cost.
+You can also record the purchase **after** the bill is made. The bill does not change; the system only learns what the part cost. If the bill already took the part from your stock, the new one goes into stock and you get a message.
 
 ### Use a part you already have
 
@@ -76,6 +76,18 @@ Parts Inventory → **Record a purchase**.
 
 Parts Inventory → **Correct stock** (website), or tap the part (app). Enter how many you counted and why, for example "1 damaged". Lost parts are shown separately in the profit report.
 
+### An unused part goes back to the vendor
+
+Parts Inventory → Purchases → **Return to vendor** (website). It leaves your stock and the purchase gets cheaper. If the vendor was already paid, ask for the money back.
+
+### A purchase price was typed wrong
+
+Parts Inventory → Purchases → **Correct price** (website). The stock value and the profit of bills with these parts are corrected too.
+
+### Delete a part
+
+Parts Inventory → Stock → the bin (website). If there is still stock, you are told what it is worth, and it is shown as *written off* in the profit report. If a cancelled order gives such a part back later, it is in the list again.
+
 ### A purchase was entered by mistake
 
 Parts Inventory → Purchases → **Cancel purchase** (website). Only possible while its parts are not used yet.
@@ -83,7 +95,7 @@ Parts Inventory → Purchases → **Cancel purchase** (website). Only possible w
 ## Vendor tie-up prices
 
 - **One discount for all parts of a vendor**: Parts Inventory → Vendor discounts. With 20%, a part with MRP ₹500 is filled in at ₹400.
-- **A fixed price for one part**: edit the part → Agreed vendor prices. This wins over the discount.
+- **A fixed price for one part**: edit the part → Agreed vendor prices. This wins over the discount. It is used at the **next** purchase; parts you already bought keep the price you paid.
 
 *Purchases* shows how much less than MRP you paid, and which vendors are not paid yet. Mark a purchase as paid when you pay the vendor.
 
@@ -93,7 +105,7 @@ Parts Inventory → **Profit**. Choose the period at the top.
 
 | Shown | Meaning |
 |---|---|
-| Customers were billed | Parts on bills of this period. A discount or coupon on the whole bill is already taken off. |
+| Customers were billed | Parts on bills of this period. A discount on the part itself is taken off. A discount or coupon on the whole bill is **not**; it is shown on its own line. |
 | These parts cost | What you paid for exactly those parts |
 | Profit from parts | The difference |
 | Bought from vendors | Purchases in this period, also parts still on the shelf |
@@ -114,4 +126,4 @@ Good to know:
 
 **Where do I get a list for Excel?** Parts Inventory → Stock → Excel (website).
 
-**What can only be done on the website?** Adding a part by hand, editing a part, vendor discounts, cancelling a purchase, and the Excel file.
+**What can only be done on the website?** Adding a part by hand, editing a part, vendor discounts, deleting a part, correcting, returning or cancelling a purchase, and the Excel file.

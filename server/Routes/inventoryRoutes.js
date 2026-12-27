@@ -2,8 +2,8 @@ import express from 'express';
 import authAdmin from '../Middleware/authAdmin.js';
 import { requirePermission } from '../Middleware/requirePermission.js';
 import {
-    adjustPart, cancelPurchase, createPart, createPurchase, listParts, listPurchases, listVendorTerms, orderInventory,
-    partHistory, partsReport, pickParts, removePart, setPurchasePaid, updatePart, updateVendorTerms,
+    adjustPart, cancelPurchase, correctPurchasePrice, createPart, createPurchase, listParts, listPurchases, listVendorTerms, orderInventory,
+    partHistory, partsReport, pickParts, removePart, returnPurchased, setPurchasePaid, updatePart, updateVendorTerms,
 } from '../Controllers/inventoryController.js';
 
 const router = express.Router();
@@ -26,6 +26,8 @@ router.get('/purchases', manage, listPurchases);
 router.post('/purchases', manage, createPurchase);
 router.patch('/purchases/:id', manage, setPurchasePaid);
 router.post('/purchases/:id/cancel', manage, cancelPurchase);
+router.post('/purchases/:id/price', manage, correctPurchasePrice);
+router.post('/purchases/:id/return', manage, returnPurchased);
 
 router.get('/orders/:orderId', view, orderInventory);
 router.get('/vendors', manage, listVendorTerms);

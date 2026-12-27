@@ -88,16 +88,30 @@ export default function OrderPartsCard({ order, onChanged }) {
                 <ErrorText>{error}</ErrorText>
                 {notice && <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{notice}</p>}
             </div>
+            {info?.parts?.length > 0 && (
+                <div className="mt-4 border-t border-black/10 pt-4 text-sm text-gray-700">
+                    <p className="font-medium text-gray-900">Where the parts came from</p>
+                    <ul className="mt-1 divide-y divide-black/[0.06]">
+                        {info.parts.map((p) => (
+                            <li key={p.partId} className="flex justify-between gap-3 py-2">
+                                <span className="min-w-0"><span className="font-medium text-gray-900">{p.name}</span><span className="block text-xs text-gray-600">{[p.bought > 0 && `${p.bought} bought for this order`, p.fromStock > 0 && `${p.fromStock} from your stock`, p.kept > 0 && `${p.kept} not used, now in stock`].filter(Boolean).join(', ')}</span></span>
+                                {p.cost !== undefined && p.used > 0 && <span className="shrink-0 text-right tabular-nums">{rupees(p.cost)}<span className="block text-xs text-gray-600">cost of {p.used} used</span></span>}
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
             {info?.purchases?.length > 0 && (
                 <div className="mt-4 border-t border-black/10 pt-4 text-sm text-gray-700">
-                    <p className="font-medium text-gray-900">Bought for this order</p>
+                    <p className="font-medium text-gray-900">Purchases for this order</p>
                     <ul className="mt-1 space-y-1">{info.purchases.map((p) => <li key={p._id} className="flex justify-between gap-3"><span>{p.number}, {p.vendorName}</span>{p.total !== undefined && <span className="tabular-nums">{rupees(p.total)}</span>}</li>)}</ul>
                     {kept.length > 0 && <p className="mt-2">Not used, now in your stock: {kept.map((p) => `${p.name} (${p.kept})`).join(', ')}</p>}
                 </div>
             )}
             {info?.money && info.money.sales > 0 && (
                 <dl className="mt-4 grid grid-cols-3 gap-3 border-t border-black/10 pt-4 text-sm">
-                    {[['Customer pays', info.money.sales], ['Parts cost', info.money.cost], [info.money.final ? 'Profit' : 'Expected profit', info.money.profit]].map(([label, value]) => <div key={label}><dt className="text-gray-600">{label}</dt><dd className={`font-semibold tabular-nums ${value < 0 ? 'text-red-700' : 'text-gray-900'}`}>{rupees(value)}</dd></div>)}
+                    {[['Customer pays for parts', info.money.sales], ['Parts cost', info.money.cost], [info.money.final ? 'Profit' : 'Expected profit', info.money.profit]].map(([label, value]) => <div key={label}><dt className="text-gray-600">{label}</dt><dd className={`font-semibold tabular-nums ${value < 0 ? 'text-red-700' : 'text-gray-900'}`}>{rupees(value)}</dd></div>)}
+                    {info.money.discount > 0 && <p className="col-span-3 text-gray-600">{rupees(info.money.discount)} discount on the whole bill is not taken off here.</p>}
                 </dl>
             )}
             {buying && <PurchaseForm order={info} onClose={() => setBuying(false)} onSaved={(r) => { setBuying(false); setNotice(r.warning || r.message); onChanged(); load(); }} />}

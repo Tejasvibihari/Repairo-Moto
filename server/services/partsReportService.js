@@ -1,5 +1,6 @@
 // Profit on parts.
-//   sales   what customers were billed for parts, after their share of the bill's discount and coupon
+//   sales   what customers were billed for parts, after the discount on the part itself
+//   discount  ₹ off the WHOLE bill (discount or coupon). Shown apart: it is not a loss on the parts
 //   cost    what those very parts cost Repairo Moto (PartUse, average cost when they were taken)
 //   profit  sales - cost. Counted on the bill date. Cancelled and draft bills never count.
 // Parts typed by hand, not taken from the inventory, have no known cost. They are shown apart, not guessed.
@@ -21,19 +22,18 @@ const lineValue = (l) => effectiveUnitPrice(l, { billed: true }) * (num(l.quanti
 /** One bill → its inventory parts with sale and cost, and the value of its hand-typed parts. */
 const readBill = (bill, uses, { billed = true } = {}) => {
     const all = [...(bill.partsUsed || []), ...(bill.serviceProvided || [])].reduce((t, l) => t + lineValue(l), 0);
-    // A discount or coupon on the whole bill is shared by every line according to its value
-    const paidShare = billed && all > 0 ? Math.min(1, num(bill.total?.total) / all) : 1;
+    const discount = billed && bill.total?.total != null ? Math.max(0, round2(all - num(bill.total.total))) : 0;
     const parts = new Map();
     let untracked = 0;
     for (const line of bill.partsUsed || []) {
-        const sales = lineValue(line) * paidShare;
+        const sales = lineValue(line);
         const use = line.partId && uses.get(`${bill._id}:${line.partId}`);
         if (!use?.quantity) { untracked += sales; continue; }
         const row = parts.get(String(line.partId)) || { partId: String(line.partId), name: line.partName, quantity: use.quantity, sales: 0, cost: use.cost };
         row.sales += sales;
         parts.set(row.partId, row);
     }
-    return { parts: [...parts.values()], untracked };
+    return { parts: [...parts.values()], untracked, discount };
 };
 
 const loadBills = async (start, end) => {
@@ -77,17 +77,18 @@ export const stockSummary = async () => {
 };
 
 export const getPartsReport = async ({ start, end, prevStart, prevEnd }, group) => {
-    const [bills, before, purchases, unpaid, corrections, stock] = await Promise.all([
+    const [bills, before, purchases, unpaid, moved, stock] = await Promise.all([
         loadBills(start, end),
         loadBills(prevStart, prevEnd),
         PartPurchase.find({ status: 'received', purchaseDate: { $gte: start, $lt: end } }).select('vendorName total mrpTotal').lean(),
         PartPurchase.aggregate([{ $match: { status: 'received', vendorPaid: false } }, { $group: { _id: null, total: { $sum: '$total' } } }]),
         StockMovement.aggregate([
-            { $match: { type: 'correction', createdAt: { $gte: start, $lt: end } } },
-            { $group: { _id: null, cost: { $sum: '$cost' } } },
+            { $match: { type: { $in: ['correction', 'written_off'] }, createdAt: { $gte: start, $lt: end } } },
+            { $group: { _id: '$type', cost: { $sum: '$cost' } } },
         ]),
         stockSummary(),
     ]);
+    const movedCost = (type) => round2(moved.find((m) => m._id === type)?.cost || 0);
     const lines = bills.flatMap((b) => b.parts.map((p) => ({ ...p, at: b.at })));
     const total = sumOf(lines);
     const previous = sumOf(before.flatMap((b) => b.parts));
@@ -113,13 +114,14 @@ export const getPartsReport = async ({ start, end, prevStart, prevEnd }, group) 
         ...total,
         margin: total.sales ? Math.round((total.profit / total.sales) * 1000) / 10 : 0,
         change: pctChange(total.profit, previous.profit),
+        discount: round2(bills.filter((b) => b.parts.length).reduce((t, b) => t + b.discount, 0)),   // whole-bill discounts on the bills above
         unpaidSales: sumOf(bills.filter((b) => !b.paid).flatMap((b) => b.parts)).sales,
         untracked: { sales: round2(bills.reduce((t, b) => t + b.untracked, 0)), bills: bills.filter((b) => b.untracked > 0).length },
         granularity,
         points: [...buckets].map(([key, rows]) => ({ key, ...sumOf(rows) })),
         parts: [...byPart.values()].map((r) => ({ ...r, quantity: round2(r.quantity), ...sumOf([r]) })).sort((a, b) => b.profit - a.profit),
         bills: bills.filter((b) => b.parts.length).slice(0, 100)
-            .map(({ kind, id, ref, customer, paid, at, parts }) => ({ kind, id, ref, customer, paid, at, parts: parts.map((p) => p.name), ...sumOf(parts) })),
+            .map(({ kind, id, ref, customer, paid, at, parts, discount }) => ({ kind, id, ref, customer, paid, at, discount, parts: parts.map((p) => p.name), ...sumOf(parts) })),
         purchases: {
             count: purchases.length,
             total: round2(purchases.reduce((t, p) => t + p.total, 0)),
@@ -127,7 +129,8 @@ export const getPartsReport = async ({ start, end, prevStart, prevEnd }, group) 
             unpaid: round2(unpaid[0]?.total || 0),   // owed to vendors now, whatever the period
             vendors: money([...byVendor.values()].sort((a, b) => b.total - a.total), 'total', 'saved'),
         },
-        corrections: round2(corrections[0]?.cost || 0),   // negative = parts lost or damaged
+        corrections: movedCost('correction'),   // negative = parts lost or damaged
+        writtenOff: Math.abs(movedCost('written_off')),   // stock of parts that were deleted
         stock,
     };
 };
@@ -136,6 +139,6 @@ export const getPartsReport = async ({ start, end, prevStart, prevEnd }, group) 
 export const orderPartsMoney = async (order) => {
     const uses = await PartUse.find({ sourceId: order._id }).lean();
     const billed = BILLED.includes(order.status);
-    const { parts, untracked } = readBill(order, new Map(uses.map((u) => [`${u.sourceId}:${u.partId}`, u])), { billed });
-    return { ...sumOf(parts), untracked: round2(untracked), final: billed };
+    const { parts, untracked, discount } = readBill(order, new Map(uses.map((u) => [`${u.sourceId}:${u.partId}`, u])), { billed });
+    return { ...sumOf(parts), untracked: round2(untracked), discount, final: billed };
 };

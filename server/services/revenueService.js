@@ -40,6 +40,9 @@ const WHERE = {
     staff_app: 'Booked by staff, app',
     staff_web: 'Booked by staff, website',
 };
+// Paid in full: what is missing compared with the bill lines is a discount, not money still to come.
+const orderSettled = (o) => o.paymentStatus === 'paid';
+const manualSettled = (m) => m.status === 'paid';
 const orderPlace = (o) => WHERE[o.channel] || (o.userId ? 'Customer booking, older' : 'Booked by staff, older');
 const manualPlace = (m) => ({ staff_app: 'Manual invoice, app', staff_web: 'Manual invoice, website' }[m.channel] || 'Manual invoice, older');
 
@@ -55,12 +58,12 @@ const lines = (doc) => [
 const fromOrder = (o) => ({
     kind: 'orders', id: o._id, ref: o.orderId, customer: o.name, city: o.city,
     at: o.paymentDate || o.invoiceDate || o.createdAt, amount: orderReceived(o),
-    method: o.paymentMethod, mechanics: names(o.assignedMechanics), place: orderPlace(o), lines: lines(o),
+    method: o.paymentMethod, mechanics: names(o.assignedMechanics), place: orderPlace(o), lines: lines(o), settled: orderSettled(o),
 });
 const fromManual = (m) => ({
     kind: 'manual', id: m._id, ref: m.invoiceNumber, customer: m.customerDetails?.name, city: m.customerDetails?.city,
     at: m.paymentDetails?.paymentDate || m.invoiceDate || m.createdAt, amount: manualReceived(m),
-    method: m.paymentDetails?.method, mechanics: names(m.mechanics?.length ? m.mechanics.map((x) => x.name) : [m.mechanic?.name]), place: manualPlace(m), lines: lines(m),
+    method: m.paymentDetails?.method, mechanics: names(m.mechanics?.length ? m.mechanics.map((x) => x.name) : [m.mechanic?.name]), place: manualPlace(m), lines: lines(m), settled: manualSettled(m),
 });
 
 /**
@@ -119,7 +122,7 @@ export const receiptsByBucket = (receipts, keys, granularity) => {
 const METHOD = { razorpay: 'Online (Razorpay)', upi: 'UPI', card: 'Card', bank_transfer: 'Bank transfer', referral: 'Referral wallet', cash: 'Cash' };
 const title = (s) => { const t = String(s).toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
 
-/** The same money split five ways. Every list adds up to the total received. */
+/** The same money split five ways. Every list adds up to the total received; `service` does so together with `discount`. */
 export const breakdowns = (receipts) => {
     const group = (parts) => {
         const map = new Map();
@@ -137,13 +140,21 @@ export const breakdowns = (receipts) => {
             .sort((a, b) => (b.orders + b.manual) - (a.orders + a.manual));
     };
     const one = (name) => [{ name, share: 1 }];
+    const sumLines = (r) => r.lines.reduce((t, l) => t + l.value, 0);
+    // Discount, coupon and wallet on bills paid in full
+    const off = (r) => (r.settled ? Math.max(0, sumLines(r) - r.amount) : 0);
+    const discount = { orders: 0, manual: 0 };
+    for (const r of receipts) discount[r.kind] += off(r);
     return {
-        // Each payment is shared over its bill lines by value, so discounts and tax are spread fairly.
+        discount: { orders: round2(discount.orders), manual: round2(discount.manual) },
+        // Lines count at their price on the bill, and the discount is shown apart. A part payment (or tax that
+        // old bills added on top) is shared over the lines by value.
         service: group((r) => {
-            const sum = r.lines.reduce((t, l) => t + l.value, 0);
+            const sum = sumLines(r);
+            const full = off(r) > 0 ? r.amount : sum;
             if (!sum) return one('Not recorded');
             const byName = new Map();
-            for (const l of r.lines) { const n = title(l.name); byName.set(n, (byName.get(n) || 0) + l.value / sum); }
+            for (const l of r.lines) { const n = title(l.name); byName.set(n, (byName.get(n) || 0) + l.value / full); }
             return [...byName].map(([name, share]) => ({ name, share }));
         }),
         // Two mechanics on one job share it equally.

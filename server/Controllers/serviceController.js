@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import Service from '../Models/serviceModel.js';
 import Brand from '../Models/brandModel.js';
-import { listServicesForBike } from '../Utils/estimatedCost.js';
+import { listServicesForBike, resolveBrandModel } from '../Utils/estimatedCost.js';
 
 const fail = (res, status, message) => res.status(status).json({ success: false, message });
 const CASE_INSENSITIVE = { locale: 'en', strength: 2 };
@@ -117,7 +117,8 @@ const SORTS = {
 };
 
 // GET /  — list services.
-// Filters : ?brandId=  ?modelId=  ?search=  ?searchIn=  ?minPrice=  ?maxPrice=
+// Filters : ?brand=Honda&model=Shine  names as stored on an order; not in the catalogue → every service
+//           ?brandId=  ?modelId=  ?search=  ?searchIn=  ?minPrice=  ?maxPrice=
 //           search matches name + brand + model by default; `searchIn` is a comma list of
 //           name,description,brand,model to narrow or widen that (e.g. searchIn=name).
 // Sort    : ?sortBy=priority(default)|name_asc|name_desc|price_asc|price_desc|time_asc|time_desc|newest|oldest
@@ -135,6 +136,10 @@ export const listServices = async (req, res) => {
         if (modelId) {
             if (!mongoose.isValidObjectId(modelId)) return fail(res, 400, 'Invalid model id.');
             filter.model = modelId;
+        }
+        if (!brandId && !modelId && req.query.brand) {
+            const bike = await resolveBrandModel({ brandName: String(req.query.brand), modelName: String(req.query.model ?? '') });
+            if (bike) Object.assign(filter, { brand: bike.brand._id, model: bike.model._id });
         }
 
         const term = String(search ?? '').trim().slice(0, 100);

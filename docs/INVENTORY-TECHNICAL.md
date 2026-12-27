@@ -55,12 +55,18 @@ New fields: `partId` on `Order.partsUsed` and `ManualInvoice.partsUsed`, `partsD
 | `GET /parts/pick` (choose a part, never with cost) | `inventory.view`, `orders.assigned`, `orders.manage` or `invoices.manage` |
 | `POST /parts`, `PUT` and `DELETE /parts/:id`, `POST /parts/:id/adjust` | `inventory.manage` |
 | `GET` and `POST /purchases`, `PATCH /purchases/:id`, `POST /purchases/:id/cancel` | `inventory.manage` |
+| `POST /purchases/:id/price`, `POST /purchases/:id/return` (one line of a purchase) | `inventory.manage` |
+| `DELETE /parts/:id?writeOff=1` (needed when there is stock) | `inventory.manage` |
 | `GET /vendors`, `PUT /vendors/:id` | `inventory.manage` |
 | `GET /report` | `inventory.profit` |
 
 ### Profit
 
-`server/services/partsReportService.js`. Sales are the billed part lines after line discounts and after their share of the discount or coupon on the whole bill. Cost comes from `PartUse`. Only orders with status Invoice Generated or Completed and invoices with status paid or unpaid count, on their bill date (Indian time). Parts without a known cost are reported as `untracked`, never guessed.
+`server/services/partsReportService.js`. Sales are the billed part lines after line discounts. The discount or coupon on the whole bill is reported apart as `discount`, never taken off the parts. The dashboard split by service does the same (`breakdown.discount`). Cost comes from `PartUse`. Only orders with status Invoice Generated or Completed and invoices with status paid or unpaid count, on their bill date (Indian time). Parts without a known cost are reported as `untracked`, never guessed.
+
+### Correcting a purchase price
+
+`correctPurchaseCost()` goes through the stock book from that purchase on and works out how much of the difference is still on the shelf and how much went to which order or invoice. Both are corrected. Parts lost in a stock count in between keep their old value.
 
 ## Website (`client/src`)
 
@@ -84,7 +90,7 @@ No change. It shows the parts of an order, and that list kept its shape and cont
 
 ## Tests
 
-`e2e/tests/inventory.api.spec.js` (rules, prices that must stay hidden, ten people taking the last part at once) and `e2e/tests/inventory.spec.js` (website).
+`e2e/tests/inventory.api.spec.js` (rules, prices that must stay hidden, ten people taking the last part at once) and `e2e/tests/inventory.spec.js` (website). `inventory-fixes.spec.js` covers the bugs reported on 27 Dec 2026.
 
 ## Release order
 

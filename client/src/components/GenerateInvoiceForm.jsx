@@ -3,8 +3,12 @@ import { useParams } from 'react-router-dom';
 import axiosClient from '../service/axiosClient';
 import AlertSnackBar from './ui/AlertSnackBar';
 import PartNameInput from './inventory/PartNameInput';
+import ServiceNameInput from './invoice/ServiceNameInput';
+import { rupees } from './inventory/ui';
 import { COMPANY } from '../utils/invoiceHtml';
 import { formUnitPrice, toFormDiscount } from '../utils/orderHelpers';
+
+const bookedLine = (s) => ({ type: 'service', name: s.name, partId: null, quantity: 1, price: s.price || 0, discountPrice: 0, discountType: 'amount' });
 
 const GenerateInvoiceForm = () => {
     const [loading, setLoading] = useState(false);
@@ -60,7 +64,8 @@ const GenerateInvoiceForm = () => {
                     ...toFormDiscount(part)
                 })) || [];
 
-                setPartsAndServices([...parts, ...servicesProvided]);
+                // Nothing entered yet: start with the services the customer chose, at the price shown while booking
+                setPartsAndServices([...parts, ...(servicesProvided.length ? servicesProvided : (data.estimatedCost?.items || []).map(bookedLine))]);
 
                 setTotalDiscount(data?.total?.discount || 0);
                 setTotalDiscountType(data?.total?.discount ? 'amount' : 'percentage');
@@ -159,6 +164,10 @@ const GenerateInvoiceForm = () => {
             }
         ]);
     };
+
+    const bike = { brand: orderData.selectedBrand, model: /^other$/i.test(orderData.selectedModel || '') ? orderData.modelName : orderData.selectedModel };
+    const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+    const notBilled = (orderData.estimatedCost?.items || []).filter((s) => !partsAndServices.some((i) => i.type === 'service' && sameName(i.name, s.name)));
 
     const removeItem = (index) => {
         const updatedItems = [...partsAndServices];
@@ -427,6 +436,12 @@ const GenerateInvoiceForm = () => {
                                 </div>
                             </div>
 
+                            {notBilled.length > 0 && (
+                                <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-gray-700">
+                                    Booked by the customer, not on this bill:
+                                    {notBilled.map((s) => <button key={s.name} type="button" onClick={() => setPartsAndServices((items) => [...items, bookedLine(s)])} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 font-medium hover:bg-gray-50">Add {s.name}, {rupees(s.price)}</button>)}
+                                </div>
+                            )}
                             <div className="bg-gray-50 p-4 rounded-xl border border-gray-200">
                                 <div className="overflow-x-auto">
                                     <table className="w-full">
@@ -459,18 +474,17 @@ const GenerateInvoiceForm = () => {
                                                             <PartNameInput
                                                                 value={item.name}
                                                                 partId={item.partId}
-                                                                bike={{ brand: orderData.selectedBrand, model: /^other$/i.test(orderData.selectedModel || '') ? orderData.modelName : orderData.selectedModel }}
+                                                                bike={bike}
                                                                 onChange={(name) => patchItem(index, { name, partId: null })}
                                                                 onPick={(p) => patchItem(index, { name: p.name, partId: p._id, price: p.sellPrice })}
                                                                 className="w-full p-2 border border-gray-300 rounded-lg focus:ring-primary focus:border-primary"
                                                             />
                                                         ) : (
-                                                            <input
-                                                                type="text"
-                                                                value={item.name}
-                                                                onChange={(e) => handleItemChange(index, 'name', e.target.value)}
+                                                            <ServiceNameInput
+                                                                value={item.name} bike={bike}
+                                                                onChange={(name) => patchItem(index, { name })}
+                                                                onPick={(s) => patchItem(index, { name: s.name, price: s.price })}
                                                                 className="w-full p-2 border border-gray-300 rounded-lg focus:ring-primary focus:border-primary"
-                                                                placeholder="Service description"
                                                             />
                                                         )}
                                                     </td>

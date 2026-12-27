@@ -29,7 +29,7 @@ const SPLITS = [
     { value: 'place', label: 'By where it was made' },
 ];
 const SPLIT_NOTE = {
-    service: 'Each payment is shared over the lines of its bill',
+    service: 'Parts and services at their price on the bill',
     mechanic: 'Mechanics on the same job share the payment equally',
     city: 'City on the booking or invoice',
     method: 'How the customer paid',
@@ -155,6 +155,7 @@ export default function Dashboard() {
                         <Card title="Where the money comes from" note={SPLIT_NOTE[view.split]} actions={<Select label="Split by" value={view.split} options={SPLITS} onChange={(split) => setView({ split })} />}>
                             {books.length > 1 && <div className="mb-4"><Legend series={books} /></div>}
                             <RankBars key={view.split} rows={data.breakdown[view.split]} series={books} format={money} />
+                            {view.split === 'service' && books.reduce((t, b) => t + (data.breakdown.discount?.[b.id] || 0), 0) > 0 && <p className="mt-4 flex justify-between gap-3 border-t border-black/[0.08] pt-3 text-sm text-[#525252]"><span>Discounts, coupons and wallet</span><span className="font-medium tabular-nums">-{money(books.reduce((t, b) => t + (data.breakdown.discount?.[b.id] || 0), 0))}</span></p>}
                         </Card>
                     )}
                     {show('status') && (

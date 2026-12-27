@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 
 // The stock book: one line for every change of a part's stock. Lines are never edited.
-export const MOVEMENT_TYPES = ['opening', 'purchase', 'purchase_cancelled', 'used', 'returned', 'correction'];
+export const MOVEMENT_TYPES = ['opening', 'purchase', 'purchase_cancelled', 'purchase_returned', 'price_corrected', 'written_off', 'used', 'returned', 'correction'];
 
 const stockMovementSchema = new mongoose.Schema({
     partId: { type: mongoose.Schema.Types.ObjectId, ref: 'Part', required: true },

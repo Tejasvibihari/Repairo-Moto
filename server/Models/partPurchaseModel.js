@@ -17,8 +17,10 @@ const partPurchaseSchema = new mongoose.Schema({
         quantity: { type: Number, required: true, min: 0 },
         mrp: { type: Number, required: true, min: 0 },    // normal price of one
         cost: { type: Number, required: true, min: 0 },   // what we pay for one
+        returned: { type: Number, default: 0, min: 0 },   // sent back to the vendor; not in the totals
+        toStock: { type: Number, default: 0, min: 0 },    // bought for an order that did not need them any more
     }],
-    total: { type: Number, required: true, min: 0 },      // at our cost
+    total: { type: Number, required: true, min: 0 },      // at our cost, without returned parts
     mrpTotal: { type: Number, required: true, min: 0 },   // at the normal price; the difference is what the tie-up saves
     vendorPaid: { type: Boolean, default: false },
     status: { type: String, enum: ['received', 'cancelled'], default: 'received' },

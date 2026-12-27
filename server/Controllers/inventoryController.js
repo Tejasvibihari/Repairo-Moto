@@ -10,7 +10,7 @@ import Vendor from '../Models/vendorModel.js';
 import VendorOrder from '../Models/vendorOrderModel.js';
 import { can } from '../services/roleService.js';
 import { actorFromReq } from '../services/notificationService.js';
-import { orderSource, receivePurchase, reversePurchase, round3, saveWithStock, setCount } from '../services/stockService.js';
+import { correctPurchaseCost, orderSource, receivePurchase, returnToVendor, reversePurchase, round3, saveWithStock, setCount, writeOff } from '../services/stockService.js';
 import { getPartsReport, orderPartsMoney, stockSummary } from '../services/partsReportService.js';
 import { effectiveUnitPrice, lineDiscount, num, round2 } from '../Utils/itemPrice.js';
 import { nextNumber } from '../Utils/serialNumber.js';
@@ -37,6 +37,13 @@ const like = (s) => new RegExp(escape(s), 'i');
 const exactly = (s) => new RegExp(`^${escape(s)}$`, 'i');
 const seesCost = (user) => can(user, 'inventory.manage') || can(user, 'inventory.profit');
 const vendorNameOf = (v) => v.businessName?.trim() || [v.firstName, v.lastName].filter(Boolean).join(' ').trim() || v.email;
+/** A unit is a word. A number typed there ("5") made 2 in stock read as "2 5". */
+const unitOf = (v) => { const u = text(v, 20); return !u || /^[\d.,\s]+$/.test(u) ? 'pcs' : u; };
+/** Totals of a purchase, without what went back to the vendor. */
+const purchaseTotals = (lines) => {
+    const sum = (key) => round2(lines.reduce((t, l) => t + l[key] * (l.quantity - num(l.returned)), 0));
+    return { total: sum('cost'), mrpTotal: sum('mrp') };
+};
 /** A number from a form: undefined when left out, null when it is not a number from 0 up. */
 const amount = (v, max = 10000000) => {
     if (v === undefined || v === null || v === '') return undefined;
@@ -50,6 +57,7 @@ const fitsBike = (part, brand, model) => !part.fits?.length
 /** What a person may see of a part. Purchase prices only with the permission. */
 const shape = (part, user) => {
     const { stockValue, lastCost, vendorRates, __v, ...open } = part;
+    open.unit = unitOf(open.unit);
     if (!seesCost(user)) return open;
     return { ...open, stockValue, lastCost, vendorRates, avgCost: part.quantity ? round2(stockValue / part.quantity) : lastCost };
 };
@@ -61,7 +69,7 @@ const readPart = (body) => {
     if (body.name !== undefined) data.name = text(body.name, 120).replace(/\s+/g, ' ');
     if (data.name !== undefined && data.name.length < 2) return { error: 'Enter the name of the part.' };
     for (const [key, max] of [['partNumber', 60], ['category', 60], ['location', 60]]) if (body[key] !== undefined) data[key] = text(body[key], max);
-    if (body.unit !== undefined) data.unit = text(body.unit, 20) || 'pcs';
+    if (body.unit !== undefined) data.unit = unitOf(body.unit);
     for (const [key, label] of [['sellPrice', 'selling price'], ['minStock', 'low stock level']]) {
         const n = amount(body[key]);
         if (n === null) return { error: `Enter a valid ${label}.` };
@@ -108,7 +116,7 @@ export const pickParts = handle(async (req, res) => {
     const found = await Part.find({ isActive: true, ...(q && { $or: [{ name: like(q) }, { partNumber: like(q) }] }) })
         .select('name partNumber unit sellPrice quantity location fits').collation(NAME).sort({ name: 1 }).limit(500).lean();
     const parts = found
-        .map(({ fits, ...p }) => ({ ...p, fitsBike: !brand || fitsBike({ fits }, brand, model) }))
+        .map(({ fits, ...p }) => ({ ...p, unit: unitOf(p.unit), fitsBike: !brand || fitsBike({ fits }, brand, model) }))
         .filter((p) => q || (p.fitsBike && p.quantity > 0))
         .sort((a, b) => b.fitsBike - a.fitsBike || (b.quantity > 0) - (a.quantity > 0))
         .slice(0, 20);
@@ -125,7 +133,7 @@ export const createPart = handle(async (req, res) => {
     if (quantity === null || unitCost === null) return fail(res, 400, 'Enter a valid stock and cost.');
     if (quantity && unitCost === undefined) return fail(res, 400, 'Enter what one of these parts cost, so the profit is right. Use 0 if it was free.');
     const same = await Part.findOne({ name: data.name }).collation(NAME).select('isActive').lean();
-    if (same) return fail(res, 409, same.isActive ? 'A part with this name is already in the inventory.' : 'A removed part has this name. Open "Removed" in the list and bring it back.');
+    if (same) return fail(res, 409, same.isActive ? 'A part with this name is already in the inventory.' : 'A deleted part has this name. Choose "Deleted" in the list and bring it back.');
     let part = (await Part.create(data)).toObject();
     if (quantity) part = await setCount(part._id, quantity, { actor: actorFromReq(req), type: 'opening', unitCost, note: 'First stock' });
     res.status(201).json({ success: true, message: 'Part added', part: shape(part, req.user) });
@@ -142,12 +150,17 @@ export const updatePart = handle(async (req, res) => {
     res.json({ success: true, message: 'Part saved', part: shape(part, req.user) });
 });
 
-// DELETE /parts/:id   hidden from the lists; old bills and the report keep it
+// DELETE /parts/:id?writeOff=1   hidden from the lists; old bills and the report keep it.
+// With stock left, writeOff=1 is needed: the stock leaves as a write-off.
 export const removePart = handle(async (req, res) => {
     if (!validId(req.params.id)) return fail(res, 404, 'Part not found.');
-    const done = await Part.updateOne({ _id: req.params.id, quantity: 0 }, { $set: { isActive: false } });
-    if (!done.matchedCount) return fail(res, 409, 'There is still stock of this part. Correct the stock to 0 first.');
-    res.json({ success: true, message: 'Part removed' });
+    if (req.query.writeOff !== '1') {
+        const done = await Part.updateOne({ _id: req.params.id, quantity: 0 }, { $set: { isActive: false } });
+        if (!done.matchedCount) return fail(res, 409, 'There is still stock of this part. Reload the page and confirm that the stock is written off.');
+        return res.json({ success: true, message: 'Part deleted' });
+    }
+    const gone = await writeOff(req.params.id, actorFromReq(req));
+    res.json({ success: true, message: gone.quantity ? `Part deleted, ${gone.quantity} ${unitOf(gone.unit)} written off` : 'Part deleted' });
 });
 
 // POST /parts/:id/adjust   { quantity, reason }   quantity = what was counted on the shelf
@@ -181,7 +194,7 @@ const readPurchaseLines = async (sent, orderId) => {
     for (const raw of sent) {
         const quantity = amount(raw?.quantity, 100000);
         const cost = amount(raw?.cost);
-        const mrp = amount(raw?.mrp) ?? cost;
+        const typedMrp = amount(raw?.mrp);
         const use = orderId ? amount(raw?.useQty, 100000) ?? 0 : 0;
         const part = raw?.partId
             ? validId(raw.partId) && await Part.findById(raw.partId).lean()
@@ -189,7 +202,10 @@ const readPurchaseLines = async (sent, orderId) => {
         const name = part?.name || text(raw?.name, 120).replace(/\s+/g, ' ');
         if (name.length < 2 || (raw?.partId && !part)) return { error: 'Choose or type the name of every part.' };
         if (!quantity) return { error: `Enter how many "${name}" were bought.` };
-        if (cost == null || mrp == null) return { error: `Enter what one "${name}" cost.` };
+        if (cost == null) return { error: `Enter what one "${name}" cost.` };
+        // An empty MRP keeps the selling price of the part. It never becomes the price we paid.
+        const mrp = typedMrp || part?.sellPrice;
+        if (typedMrp === null || !mrp) return { error: `Enter the MRP of "${name}": the price for the customer.` };
         if (use == null || use > quantity) return { error: `Of "${name}", ${quantity} were bought, so at most ${quantity} can be used on this bike.` };
         if (use > 0 && use < 1) return { error: `An order needs at least 1 of "${name}".` };
         if (lines.some((l) => l.name.toLowerCase() === name.toLowerCase())) return { error: `"${name}" is in the list twice. Put it on one line.` };
@@ -203,7 +219,7 @@ const readPurchaseLines = async (sent, orderId) => {
  * Before the bill: the used number goes on the list. After the bill nothing the customer sees changes: a
  * line with the same name is only connected to the stock, so its cost is known.
  */
-const usePurchaseOnOrder = async (orderId, lines, actor) => {
+const usePurchaseOnOrder = async (orderId, purchaseId, lines, actor) => {
     const wanted = lines.filter((l) => l.use > 0);
     if (!wanted.length) return '';
     const order = await Order.findById(orderId);
@@ -211,12 +227,14 @@ const usePurchaseOnOrder = async (orderId, lines, actor) => {
     if (order.status === 'Cancelled') return 'The order is cancelled, so all parts went into stock.';
     const billed = BILLED.includes(order.status);
     const list = order.partsUsed.map((p) => p.toObject());
-    const missed = [];
+    const missed = [], covered = [];
+    const toStock = (l) => PartPurchase.updateOne({ _id: purchaseId, 'lines.partId': l.partId }, { $set: { 'lines.$.toStock': l.use } });
     for (const l of wanted) {
         const typed = list.find((p) => !p.partId && p.partName.trim().toLowerCase() === l.name.toLowerCase());
         const linked = list.find((p) => String(p.partId || '') === String(l.partId));
         if (billed) {
-            if (typed) typed.partId = l.partId; else if (!linked) missed.push(l.name);
+            if (typed) typed.partId = l.partId;
+            else { (linked ? covered : missed).push(l.name); await toStock(l); }
         } else if (typed) {
             const price = num(typed.price) || l.mrp;
             Object.assign(typed, { partId: l.partId, quantity: l.use, price }, lineDiscount({ ...typed, quantity: l.use, price }));
@@ -234,7 +252,10 @@ const usePurchaseOnOrder = async (orderId, lines, actor) => {
         if (!error.isStockError) throw error;
         return `The purchase is saved, but the order was not changed: ${error.message}`;
     }
-    return missed.length ? `The bill of this order is already made and does not have: ${missed.join(', ')}. These went into stock.` : '';
+    return [
+        missed.length && `The bill of this order is already made and does not have: ${missed.join(', ')}. These went into stock.`,
+        covered.length && `The bill of this order already took ${covered.join(', ')} from your stock, so what you bought now went into stock.`,
+    ].filter(Boolean).join(' ');
 };
 
 // POST /purchases   { vendorId | vendorName, billNo, purchaseDate, orderId?, vendorPaid, note, lines: [{ partId | name, quantity, mrp, cost, useQty? }] }
@@ -270,13 +291,12 @@ export const createPurchase = handle(async (req, res) => {
         number: await nextNumber('purchase'), vendorId: vendor?._id || null, vendorName, billNo: text(body.billNo, 60),
         purchaseDate: new Date(`${date}T12:00:00+05:30`), orderId: order?._id || null, orderNumber: order?.orderId || '',
         lines: lines.map(({ use, ...l }) => l),
-        total: round2(lines.reduce((t, l) => t + l.cost * l.quantity, 0)),
-        mrpTotal: round2(lines.reduce((t, l) => t + Math.max(l.mrp, l.cost) * l.quantity, 0)),
+        ...purchaseTotals(lines),
         vendorPaid: body.vendorPaid === true, note: text(body.note, 300), createdBy: { id: actor.userId, name: actor.name },
     });
     const undo = await receivePurchase(purchase, actor);
     try { await purchase.save(); } catch (e) { await undo(); throw e; }
-    const warning = order ? await usePurchaseOnOrder(order._id, lines, actor) : '';
+    const warning = order ? await usePurchaseOnOrder(order._id, purchase._id, lines, actor) : '';
     res.status(201).json({ success: true, message: `Purchase ${purchase.number} saved`, warning, purchase });
 });
 
@@ -316,6 +336,41 @@ export const cancelPurchase = handle(async (req, res) => {
     res.json({ success: true, message: 'Purchase cancelled and taken out of stock', purchase });
 });
 
+/** Changes one line of a purchase together with the stock. `work(purchase, line)` moves the stock. */
+const changeLine = async (req, res, prepare) => {
+    const purchase = validId(req.params.id) && await PartPurchase.findOne({ _id: req.params.id, status: 'received' }).lean();
+    const line = purchase && purchase.lines.find((l) => String(l.partId) === String(req.body?.partId));
+    if (!line) return fail(res, 404, 'Purchase not found.');
+    const { error, change, work, message } = prepare(purchase, line);
+    if (error) return fail(res, 400, error);
+    const lines = purchase.lines.map((l) => (l === line ? { ...l, ...change } : l));
+    // Only when nobody changed it since it was read
+    const saved = await PartPurchase.findOneAndUpdate({ _id: purchase._id, status: 'received', updatedAt: purchase.updatedAt }, { $set: { lines, ...purchaseTotals(lines) } }, { new: true }).lean();
+    if (!saved) return fail(res, 409, 'This purchase was changed by someone else. Please try again.');
+    try { await work(); } catch (e) {
+        await PartPurchase.updateOne({ _id: purchase._id }, { $set: { lines: purchase.lines, total: purchase.total, mrpTotal: purchase.mrpTotal } });
+        throw e;
+    }
+    res.json({ success: true, message, purchase: saved });
+};
+
+// POST /purchases/:id/price   { partId, cost }   the price was typed wrong
+export const correctPurchasePrice = handle((req, res) => changeLine(req, res, (purchase, line) => {
+    const cost = amount(req.body.cost);
+    if (cost == null) return { error: 'Enter the right price for one.' };
+    if (round2(cost) === line.cost) return { error: 'This is already the price.' };
+    return { change: { cost: round2(cost) }, work: () => correctPurchaseCost(purchase, line, round2(cost), actorFromReq(req)), message: `Price of ${line.name} corrected` };
+}));
+
+// POST /purchases/:id/return   { partId, quantity }   unused parts go back to the vendor
+export const returnPurchased = handle((req, res) => changeLine(req, res, (purchase, line) => {
+    const quantity = round3(amount(req.body.quantity, 100000));
+    const left = round3(line.quantity - num(line.returned));
+    if (!quantity) return { error: 'Enter how many go back to the vendor.' };
+    if (quantity > left) return { error: `Only ${left} of "${line.name}" are left from this purchase.` };
+    return { change: { returned: round3(num(line.returned) + quantity) }, work: () => returnToVendor(purchase, line, quantity, actorFromReq(req)), message: `${quantity} × ${line.name} returned to ${purchase.vendorName}` };
+}));
+
 // ── One order ────────────────────────────────────────────────────────────────
 
 /** Lines to start a purchase with: the vendor's price list for this order, else the parts still to be bought. */
@@ -350,16 +405,23 @@ export const orderInventory = handle(async (req, res) => {
     const parts = new Map();
     const row = (partId, name) => {
         const key = String(partId);
-        if (!parts.has(key)) parts.set(key, { partId: key, name, bought: 0, used: 0 });
+        if (!parts.has(key)) parts.set(key, { partId: key, name, bought: 0, used: 0, toStock: 0, paid: 0 });
         return parts.get(key);
     };
-    purchases.forEach((p) => p.lines.forEach((l) => { row(l.partId, l.name).bought += l.quantity; }));
-    uses.forEach((u) => { row(u.partId, order.partsUsed.find((p) => String(p.partId) === String(u.partId))?.partName || 'Part').used += u.quantity; });
+    purchases.forEach((p) => p.lines.forEach((l) => {
+        const r = row(l.partId, l.name), kept = l.quantity - num(l.returned);
+        r.bought += kept; r.paid += kept * l.cost; r.toStock += Math.max(0, num(l.toStock) - num(l.returned));
+    }));
+    uses.forEach((u) => { const r = row(u.partId, order.partsUsed.find((p) => String(p.partId) === String(u.partId))?.partName || 'Part'); r.used += u.quantity; r.cost = u.cost; });
     const manage = can(req.user, 'inventory.manage');
     res.json({
         success: true,
         order: { _id: order._id, orderId: order.orderId, status: order.status, vendorId: order.vendorId, ...bikeOf(order) },
-        parts: [...parts.values()].map((p) => ({ ...p, kept: round3(Math.max(0, p.bought - p.used)) })),
+        // bought = for this order, kept = bought but not on this bike, fromStock = used but not bought for this order
+        parts: [...parts.values()].filter((p) => p.bought || p.used).map(({ toStock, paid, cost = 0, ...p }) => {
+            const kept = round3(Math.max(0, p.bought - p.used, toStock));
+            return { ...p, kept, fromStock: round3(Math.max(0, p.used - (p.bought - kept))), ...(manage && { paid: round2(paid), cost: round2(cost) }) };
+        }),
         purchases: purchases.map(({ _id, number, vendorName, purchaseDate, total }) => ({ _id, number, vendorName, purchaseDate, ...(manage && { total }) })),
         ...(manage && { suggested: await suggestLines(order) }),
         ...(can(req.user, 'inventory.profit') && { money: await orderPartsMoney(order) }),

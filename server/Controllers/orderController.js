@@ -1491,6 +1491,16 @@ export const updateOrderandGenerateInvoice = async (req, res) => {
             };
 
             couponToFinalize = { couponId: couponDoc._id, userId: order.userId, orderId: order._id, discountAmount: couponDiscount };
+        } else if (order.coupon?.code) {
+            // The bill is made again. The coupon was already counted as used, so it only has to be taken off again.
+            const couponDoc = await Coupon.findById(order.coupon.couponId).lean();
+            const { discountType, discountValue } = order.coupon;
+            const couponDiscount = computeCouponDiscount({ discountType, discountValue, maxDiscountAmount: couponDoc?.maxDiscountAmount }, Number(total.subTotal));
+            updatedFields.total.couponCode = order.coupon.code;
+            updatedFields.total.couponDiscount = couponDiscount;
+            updatedFields.total.total = Math.max(0, updatedFields.total.total - couponDiscount);
+            updatedFields.total.finalPayable = Math.max(0, updatedFields.total.finalPayable - couponDiscount);
+            updatedFields['coupon.discountAmount'] = couponDiscount;
         }
 
         // GST is worked out here, on the amount after the coupon; the amounts sent by the client are not used.

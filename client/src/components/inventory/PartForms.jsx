@@ -5,6 +5,8 @@ import { fetchBrands } from '../../service/serviceApi';
 import { apiError } from '../../service/adminOperationsApi';
 import { ErrorText, Field, Window, field, plainBtn, primaryBtn, rupees } from './ui';
 
+const UNITS = ['pcs', 'set', 'pair', 'litre', 'ml', 'kg', 'gram', 'metre'];
+
 const useSave = (onSaved) => {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
@@ -72,7 +74,7 @@ export function PartForm({ part, onClose, onSaved }) {
                     <Field label="Category">{text('category', { maxLength: 60, placeholder: 'Brakes' })}</Field>
                     <Field label="Selling price of one (MRP)" hint="With GST. The customer pays this.">{text('sellPrice', { type: 'number', min: 0, step: '0.01' })}</Field>
                     <Field label="Shelf or box">{text('location', { maxLength: 60, placeholder: 'Shelf A2' })}</Field>
-                    <Field label="Unit">{text('unit', { maxLength: 20, placeholder: 'pcs' })}</Field>
+                    <Field label="Unit"><select value={form.unit} onChange={(e) => set({ unit: e.target.value })} className={field}>{[...new Set([form.unit, ...UNITS])].map((u) => <option key={u}>{u}</option>)}</select></Field>
                     <Field label="Warn when this few are left" hint="0 = no warning">{text('minStock', { type: 'number', min: 0, step: 'any' })}</Field>
                     {isNew && <Field label="In stock now">{text('quantity', { type: 'number', min: 0, step: 'any' })}</Field>}
                     {isNew && <Field label="What one of them cost you" hint="Needed to work out the profit">{text('unitCost', { type: 'number', min: 0, step: '0.01', required: Number(form.quantity) > 0 })}</Field>}
@@ -80,7 +82,7 @@ export function PartForm({ part, onClose, onSaved }) {
                 <Bikes fits={form.fits} onChange={(fits) => set({ fits })} />
                 <fieldset>
                     <legend className="text-sm font-medium text-[#292929]">Agreed vendor prices</legend>
-                    <p className="text-xs text-[#666]">Only when a vendor gives this part at a fixed price. Otherwise the vendor’s general discount is used.</p>
+                    <p className="text-xs text-[#666]">Only when a vendor gives this part at a fixed price. Otherwise the vendor’s general discount is used. It is filled in at the next purchase. Parts you already bought keep the price you paid; correct that under Purchases.</p>
                     {form.vendorRates.map((r, i) => (
                         <div key={i} className="mt-1 flex items-end gap-2">
                             <select required aria-label="Vendor" value={r.vendorId} onChange={(e) => rate(i, { vendorId: e.target.value })} className={field}><option value="" disabled>Vendor</option>{vendors.map((v) => <option key={v._id} value={v._id}>{v.name}</option>)}</select>
@@ -114,7 +116,7 @@ export function CountForm({ part, onClose, onSaved }) {
     );
 }
 
-const TYPES = { opening: 'First stock', purchase: 'Bought', purchase_cancelled: 'Purchase cancelled', used: 'Used', returned: 'Back in stock', correction: 'Stock corrected' };
+const TYPES = { opening: 'First stock', purchase: 'Bought', purchase_cancelled: 'Purchase cancelled', purchase_returned: 'Returned to vendor', price_corrected: 'Purchase price corrected', written_off: 'Written off', used: 'Used', returned: 'Back in stock', correction: 'Stock corrected' };
 const KIND = { order: 'order', invoice: 'invoice', purchase: 'purchase' };
 
 export function PartHistory({ part, onClose }) {
@@ -131,7 +133,7 @@ export function PartHistory({ part, onClose }) {
                     {rows.map((r) => (
                         <li key={r._id} className="flex justify-between gap-4 py-3">
                             <div className="min-w-0"><p className="font-medium text-[#171717]">{TYPES[r.type]}{r.ref?.label && `, ${KIND[r.ref.kind]} ${r.ref.label}`}</p><p className="text-[#666]">{new Date(r.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}{r.by?.name && `, ${r.by.name}`}</p>{r.note && <p className="text-[#525252]">{r.note}</p>}</div>
-                            <div className="shrink-0 text-right tabular-nums"><p className={`font-semibold ${r.quantity > 0 ? 'text-green-700' : 'text-red-700'}`}>{r.quantity > 0 ? '+' : ''}{r.quantity}</p><p className="text-[#666]">{r.balance} left</p>{r.cost !== undefined && <p className="text-[#666]">{rupees(Math.abs(r.cost))}</p>}</div>
+                            <div className="shrink-0 text-right tabular-nums">{r.quantity !== 0 && <p className={`font-semibold ${r.quantity > 0 ? 'text-green-700' : 'text-red-700'}`}>{r.quantity > 0 ? '+' : ''}{r.quantity}</p>}<p className="text-[#666]">{r.balance} left</p>{r.cost !== undefined && <p className="text-[#666]">{rupees(Math.abs(r.cost))}</p>}</div>
                         </li>
                     ))}
                 </ul>

@@ -133,7 +133,8 @@ export const setUsage = async (source, lines, actor, note) => {
             const back = -delta;
             const cost = to ? round2((use.cost * back) / from) : use.cost;
             await changeUse(source, partId, from, delta, -cost);
-            const moved = await putIn(partId, back, cost);
+            // a part that was deleted meanwhile is in the list again, or its stock would be invisible
+            const moved = await putIn(partId, back, cost, { isActive: true });
             rows.push(movement(moved, 'returned', { ref, note, actor }));
             return async () => { await takeOut(partId, back, cost); await changeUse(source, partId, to, back, cost); };
         }),
@@ -230,7 +231,7 @@ export const reversePurchase = (purchase, actor) => {
     const ref = { kind: 'purchase', id: purchase._id, label: purchase.number };
     const rows = [];
     return runSteps([
-        ...purchase.lines.map((l) => async () => {
+        ...purchase.lines.map((l) => ({ ...l, quantity: round3(l.quantity - num(l.returned)) })).filter((l) => l.quantity > 0).map((l) => async () => {
             const cost = round2(l.cost * l.quantity);
             const moved = await takeOut(l.partId, l.quantity, cost).catch((error) => {
                 throw error.isStockError
@@ -242,6 +243,76 @@ export const reversePurchase = (purchase, actor) => {
         }),
         record(() => rows),
     ]);
+};
+
+/** Unused parts of a purchase go back to the vendor, at the price they were bought for. */
+export const returnToVendor = (purchase, line, quantity, actor) => {
+    const ref = { kind: 'purchase', id: purchase._id, label: purchase.number };
+    const rows = [];
+    return runSteps([
+        async () => {
+            const moved = await takeOut(line.partId, quantity, round2(line.cost * quantity));
+            rows.push(movement(moved, 'purchase_returned', { ref, actor, note: purchase.vendorName }));
+            return () => putIn(line.partId, quantity, round2(moved.before.stockValue - moved.after.stockValue));
+        },
+        record(() => rows),
+    ]);
+};
+
+/**
+ * The price of a purchase was typed wrong. Goes through the stock book from that purchase on, to find how much of
+ * the difference is still on the shelf and how much went to which order or invoice, and corrects both.
+ * What was lost in a stock count in between keeps its old value.
+ */
+export const correctPurchaseCost = async (purchase, line, newCost, actor) => {
+    const book = await StockMovement.find({ partId: line.partId }).sort({ createdAt: 1, _id: 1 }).lean();
+    const each = newCost - line.cost;
+    const ownPurchase = (m) => String(m.ref?.id) === String(purchase._id);
+    const held = new Map(), extra = new Map();   // per order or invoice: units it has, and the difference in them
+    let shelf = 0;                               // the difference still on the shelf
+    for (const m of book) {
+        const key = String(m.ref?.id), before = m.balance - m.quantity;
+        if ((m.type === 'purchase' || m.type === 'purchase_returned') && ownPurchase(m)) shelf += each * m.quantity;
+        else if (m.type === 'used') {
+            const part = before > 0 ? (shelf * -m.quantity) / before : 0;
+            shelf -= part;
+            held.set(key, (held.get(key) || 0) - m.quantity);
+            extra.set(key, (extra.get(key) || 0) + part);
+        } else if (m.type === 'returned') {
+            const has = held.get(key) || 0;
+            const part = has > 0 ? ((extra.get(key) || 0) * m.quantity) / has : 0;
+            shelf += part;
+            held.set(key, has - m.quantity);
+            extra.set(key, (extra.get(key) || 0) - part);
+        } else if (m.type === 'correction' && m.quantity < 0 && before > 0) shelf -= (shelf * -m.quantity) / before;
+        if (m.balance <= 0) shelf = 0;
+    }
+    const rows = [];
+    const ref = { kind: 'purchase', id: purchase._id, label: purchase.number };
+    const changeCost = (sourceId, by) => PartUse.updateOne({ sourceId, partId: line.partId }, { $inc: { cost: by } });
+    return runSteps([
+        async () => {
+            const moved = await changePart(line.partId, (p) => ({
+                stockValue: p.quantity ? Math.max(0, round2(p.stockValue + shelf)) : 0,
+                lastCost: p.lastCost === line.cost ? newCost : p.lastCost,
+            }));
+            rows.push(movement(moved, 'price_corrected', { ref, actor, note: `₹${line.cost} changed to ₹${newCost} for one` }));
+            const back = round2(moved.after.stockValue - moved.before.stockValue);
+            return () => changePart(line.partId, (p) => ({ stockValue: Math.max(0, round2(p.stockValue - back)), lastCost: moved.before.lastCost }));
+        },
+        ...[...extra].map(([id, by]) => [id, round2(by)]).filter(([, by]) => by).map(([id, by]) => async () => {
+            await changeCost(id, by);
+            return () => changeCost(id, -by);
+        }),
+        record(() => rows),
+    ]);
+};
+
+/** A part is deleted while there is still stock: the stock leaves as a write-off. */
+export const writeOff = async (partId, actor) => {
+    const moved = await changePart(partId, () => ({ quantity: 0, stockValue: 0, isActive: false }));
+    if (moved.before.quantity) await StockMovement.create(movement(moved, 'written_off', { actor, note: 'Part deleted' }));
+    return moved.before;
 };
 
 /**

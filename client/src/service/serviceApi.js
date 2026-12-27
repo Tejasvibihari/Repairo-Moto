@@ -27,8 +27,8 @@ export const fetchBrands = async () => {
  * One page of the services of the selected bike, for the invoice's "pick a saved service" list.
  * Resolves to { services, hasMore }. Empty params are dropped.
  */
-export const fetchServicesPage = async ({ page = 1, limit = 10, brandId, modelId, search } = {}) => {
-    const params = { page, limit, brandId, modelId, search, searchIn: 'name' };
+export const fetchServicesPage = async ({ page = 1, limit = 10, brandId, modelId, brand, model, search } = {}) => {
+    const params = { page, limit, brandId, modelId, brand, model, search, searchIn: 'name' };
     Object.keys(params).forEach((k) => (params[k] === undefined || params[k] === null || params[k] === '') && delete params[k]);
     const res = await serviceApi.list(params);
     const services = res.data?.services || [];

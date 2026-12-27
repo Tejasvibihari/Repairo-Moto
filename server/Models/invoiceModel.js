@@ -15,7 +15,7 @@ const invoiceSchema = new mongoose.Schema({
     userId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
-        required: true,
+        default: null,   // a booking made by staff has no customer account
     },
     leadId: {
         type: mongoose.Schema.Types.ObjectId,
